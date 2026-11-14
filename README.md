@@ -1,0 +1,73 @@
+# Pencatat Motif — JEPARA WOODTECH
+
+Alat lapangan untuk peneliti. Dengan **1 HP Android** di bengkel perajin:
+
+1. isi **kartu entri** (10 bidang wajib) → nilai **SKD** langsung terlihat;
+2. ambil **foto 3 sudut** (depan, samping, detail) dengan **pemandu sudut**;
+3. **ekspor 1 file ZIP** berisi `entri_motif.csv` + `foto_asli/M01_depan.jpg` … → siap untuk `python build.py`.
+
+Data **hanya tersimpan di HP**. Tidak ada yang dikirim ke internet. Halaman ini tidak berisi data perajin.
+
+---
+
+## A. Memasang di GitHub Pages (sekali saja, ±10 menit)
+
+Kamera di browser HP hanya mau menyala di alamat `https://`. GitHub Pages memberi alamat itu gratis.
+
+1. Buka **github.com** → login → tombol **New** (repository baru).
+2. Nama repository: `pencatat-motif` → pilih **Public** → **Create repository**.
+3. Klik **uploading an existing file** → seret **semua isi folder `pencatat/`**:
+   `index.html`, `app.js`, `gaya.css`, `sw.js`, `manifest.webmanifest`, `ikon-192.png`, `ikon-512.png`, `README.md`
+   → **Commit changes**.
+4. Buka **Settings → Pages** → *Source*: **Deploy from a branch** → *Branch*: **main**, folder **/ (root)** → **Save**.
+5. Tunggu 1–2 menit, lalu muat ulang halaman Settings → Pages. Alamatnya muncul:
+   `https://NAMA-AKUN.github.io/pencatat-motif/`
+
+> **Jangan** upload folder `data/`, `laporan/`, atau file CSV ke repository ini. Data perajin tidak boleh publik.
+
+## B. Memasang di HP (sekali saja)
+
+1. Buka alamat tadi di **Chrome** HP (sambil ada internet).
+2. Menu **⋮ → Tambahkan ke layar utama / Instal aplikasi**.
+3. Buka dari ikon baru di layar utama → tekan **＋ Motif baru** → **Buka kamera pemandu** → **Izinkan** kamera.
+4. Nyalakan **Putar otomatis** di HP, kalau ingin memotret ukiran yang lebar dengan HP melebar.
+5. **Uji coba sekali di rumah**: 1 entri lengkap → Ekspor ZIP → coba di laptop (bagian D), lalu hapus entri uji.
+
+Setelah dibuka sekali, aplikasi **tetap bisa dipakai tanpa internet** di bengkel.
+
+## C. Di bengkel
+
+1. **Lembar persetujuan (02) ditandatangani dulu.** Tanpa izin, entri tidak masuk aplikasi.
+2. **＋ Motif baru**. Kode `M01`, `M02`, … dibuat otomatis. Tulis juga kode ini di kartu kertas.
+3. Isi bidang 1–10. Kotak **SKD** di atas menunjukkan bidang yang masih kurang.
+   - Motif kedua dari perajin yang sama: **Salin data perajin dari entri lain**.
+   - Info yang tidak boleh dipublikasikan: blok kalimatnya, lalu tekan **Tandai rahasia [TP]**.
+4. **Buka kamera pemandu** (HP di tripod):
+   - Pilih **Ukiran berdiri** (di dinding atau tegak) atau **Ukiran rebah** (di meja, difoto dari atas).
+   - **DEPAN**: luruskan HP sampai **titik masuk lingkaran** (hijau) → tekan tombol bulat → timer 2 detik → foto.
+   - **SAMPING**: geser tripod melingkar sampai **jarum masuk zona hijau (45°)**. Kamera tetap menghadap ukiran.
+   - **DETAIL**: dekatkan, isi **kotak kuning** dengan bagian khas motif.
+   - Setelah jepret, periksa peringatan **BURAM / GELAP / TERANG** → **Simpan** atau **Ulangi**.
+5. **Ekspor ZIP** sebelum pulang dari tiap bengkel (sebagai cadangan).
+
+Tombol jepret hanya aktif kalau HP lurus dan diam. Kalau sensor bermasalah, tekan **Abaikan sensor**. Kejadian ini tercatat di `laporan_foto.csv`.
+
+## D. Di laptop
+
+1. Pindahkan ZIP dari HP (kabel USB, Google Drive, atau tombol **Bagikan**).
+2. Ekstrak ZIP, lalu:
+   - `entri_motif.csv` → salin ke folder `data/` (ganti file lama);
+   - isi `foto_asli/` → salin ke `data/foto_asli/`;
+   - `laporan_foto.csv` → simpan di `laporan/`.
+3. Di folder ISPO: `python build.py`
+
+HP adalah **sumber utama data**. Kalau ada yang perlu diperbaiki, perbaiki di HP lalu ekspor ulang. ZIP selalu berisi **semua** entri.
+Sebaiknya jangan buka lalu *Save* CSV di Excel, karena angka 0 di depan nomor HP bisa hilang.
+
+## Catatan teknis (bekal tanya-jawab juri)
+
+- **Waterpass**: sensor orientasi HP (alpha, beta, gamma) diubah menjadi arah gravitasi. Dari situ dihitung **kemiringan kamera** dan **putaran seperti setir**. Batas lurus ±2° (bisa diubah di Setelan).
+- **Sudut samping 45°**: giroskop mencatat arah kamera saat foto depan. Saat foto samping, selisih arahnya diukur. Batas ±3°.
+- **Mutu foto**: kecerahan rata-rata, dan ketajaman dihitung dari variasi tepi (Laplacian).
+- **`laporan_foto.csv`**: sudut terukur untuk setiap foto. Ini bukti bahwa protokol foto diterapkan sama untuk semua motif.
+- **SKD di HP** memakai aturan yang sama dengan `build.py`. Sudah diuji: hasil keduanya sama.

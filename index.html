@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5b3a1e">
+<title>Pencatat Motif</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikon-192.png">
+<link rel="apple-touch-icon" href="ikon-192.png">
+<link rel="stylesheet" href="gaya.css">
+</head>
+<body>
+
+<header id="kepala">
+  <img src="ikon-192.png" alt="" width="32" height="32">
+  <div><b>Pencatat Motif</b><small>JEPARA WOODTECH · alat lapangan</small></div>
+  <button type="button" class="ikon" id="tombol-setelan" aria-label="Setelan">⚙</button>
+</header>
+
+<!-- ============ LAYAR 1: DAFTAR ENTRI ============ -->
+<section id="layar-daftar" class="layar">
+  <div id="peringatan-ekspor" class="peringatan" hidden>
+    Ada data baru yang <b>belum diekspor</b>. Ekspor setelah selesai di tiap bengkel sebagai cadangan.
+  </div>
+
+  <div class="ringkas">
+    <div><b id="ringkas-jumlah">0</b><small>entri</small></div>
+    <div><b id="ringkas-lolos">0</b><small>SKD ≥ 80%</small></div>
+    <div><b>12</b><small>target H4</small></div>
+  </div>
+
+  <button type="button" class="utama besar" id="tombol-baru">＋ Motif baru</button>
+
+  <div id="daftar-entri"></div>
+  <p id="daftar-kosong" class="kosong">Belum ada entri. Tekan <b>＋ Motif baru</b> setelah lembar persetujuan perajin ditandatangani.</p>
+
+  <div class="kartu-ekspor">
+    <h3>Pindahkan ke laptop</h3>
+    <p class="bantu">Membuat 1 file ZIP: <code>entri_motif.csv</code> + folder <code>foto_asli/</code>. File tersimpan di folder <b>Download</b> HP.</p>
+    <div class="baris">
+      <button type="button" class="utama" id="tombol-ekspor">⬇ Ekspor ZIP</button>
+      <button type="button" id="tombol-bagikan" hidden>↗ Bagikan</button>
+    </div>
+  </div>
+  <p class="kaki" id="info-penyimpanan"></p>
+</section>
+
+<!-- ============ LAYAR 2: KARTU ENTRI (FORMULIR) ============ -->
+<section id="layar-form" class="layar" hidden>
+  <div class="bar-form">
+    <button type="button" class="kembali" data-kembali>‹ Daftar</button>
+    <h2 id="form-judul">M01</h2>
+    <span id="form-status" class="kecil"></span>
+  </div>
+
+  <div class="skd" id="skd-kotak">
+    <div class="skd-atas"><b id="skd-nilai">0%</b><span>SKD (bidang wajib terisi / 10)</span></div>
+    <div class="skd-batang"><i id="skd-isi"></i></div>
+    <ul id="skd-kurang"></ul>
+  </div>
+
+  <form id="form-entri" autocomplete="off" onsubmit="return false">
+    <fieldset>
+      <legend><span>1</span>Kode entri</legend>
+      <input name="kode" readonly>
+      <p class="bantu">Dibuat otomatis. Tulis kode ini juga di kartu entri kertas.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>2</span>Nama motif</legend>
+      <label>Nama lokal <input name="nama_lokal"></label>
+      <label>Nama Indonesia
+        <span class="baris"><input name="nama_indonesia"><button type="button" data-isi="nama_indonesia" data-nilai="sama">sama</button></span>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>3</span>Ciri visual &amp; varian</legend>
+      <label>Ciri visual <small>satu ciri per baris, minimal 2</small>
+        <textarea name="ciri_visual" rows="3" data-daftar></textarea></label>
+      <label>Varian
+        <span class="baris"><input name="varian"><button type="button" data-isi="varian" data-nilai="tidak ada varian">tidak ada</button></span>
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>4</span>Teknik &amp; alat</legend>
+      <div class="pilihan" data-gabung="teknik">
+        <label><input type="checkbox" value="relief">relief/timbul</label>
+        <label><input type="checkbox" value="krawangan">krawangan</label>
+        <label><input type="checkbox" value="patung">patung</label>
+        <label class="lebar">lain: <input data-lain placeholder="tulis teknik lain"></label>
+      </div>
+      <label>Alat <small>satu alat per baris</small>
+        <textarea name="alat" rows="3" data-daftar></textarea></label>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>5</span>Jenis kayu</legend>
+      <div class="pilihan" data-gabung="kayu">
+        <label><input type="checkbox" value="jati">jati</label>
+        <label><input type="checkbox" value="mahoni">mahoni</label>
+        <label><input type="checkbox" value="sonokeling">sonokeling</label>
+        <label class="lebar">lain: <input data-lain placeholder="pisahkan dengan ;"></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>6</span>Makna &amp; cerita <small>kata-kata perajin</small></legend>
+      <textarea name="makna_cerita" rows="5"></textarea>
+      <div class="baris">
+        <button type="button" id="tombol-tp">Tandai rahasia [TP]</button>
+        <button type="button" data-isi="makna_cerita" data-nilai="perajin tidak mengetahui">Perajin tidak tahu</button>
+      </div>
+      <p class="bantu">Blok kalimat yang tidak boleh dipublikasikan, lalu tekan <b>Tandai rahasia</b>. Bagian itu tidak akan tampil di aplikasi.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>7</span>Perajin</legend>
+      <label>Salin data perajin dari entri lain
+        <select id="salin-perajin"><option value="">— perajin baru —</option></select></label>
+      <label>Nama perajin <input name="perajin_nama"></label>
+      <label>Nama bengkel <input name="perajin_bengkel"></label>
+      <label>Kontak (HP/WA) <input name="perajin_kontak" type="tel" inputmode="tel"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>8</span>Foto tiga sudut &amp; lisensi</legend>
+      <div class="slot-foto">
+        <button type="button" class="slot" data-sudut="depan"><span class="gbr"></span><b>Depan</b></button>
+        <button type="button" class="slot" data-sudut="samping"><span class="gbr"></span><b>Samping</b></button>
+        <button type="button" class="slot" data-sudut="detail"><span class="gbr"></span><b>Detail</b></button>
+      </div>
+      <button type="button" class="utama" id="tombol-kamera">📷 Buka kamera pemandu</button>
+      <label>Lisensi foto (dari lembar persetujuan)
+        <select name="lisensi">
+          <option value="">— pilih —</option>
+          <option>Terbatas</option>
+          <option>CC BY-NC 4.0</option>
+        </select></label>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>9</span>Izin &amp; tanggal</legend>
+      <label>Kode izin
+        <span class="baris"><input name="kode_izin" placeholder="I01" autocapitalize="characters"><button type="button" id="tombol-izin-baru">kode baru</button></span></label>
+      <label>Bentuk izin
+        <select name="bentuk_izin">
+          <option value="">— pilih —</option>
+          <option value="tertulis">tertulis (tanda tangan)</option>
+          <option value="lisan">lisan (terekam)</option>
+        </select></label>
+      <label>Tanggal izin
+        <span class="baris"><input name="tanggal_izin" type="date"><button type="button" data-hari-ini="tanggal_izin">hari ini</button></span></label>
+      <p class="bantu">Salin pilihan perajin dari lembar persetujuan (02):</p>
+      <div class="grid2">
+        <label>Nama boleh tampil <select name="tampil_nama"><option value="tidak">tidak</option><option value="ya">ya</option></select></label>
+        <label>Bengkel boleh tampil <select name="tampil_bengkel"><option value="tidak">tidak</option><option value="ya">ya</option></select></label>
+        <label>Kontak boleh tampil <select name="tampil_kontak"><option value="tidak">tidak</option><option value="ya">ya</option></select></label>
+        <label>Foto boleh tampil <select name="tampil_foto"><option value="tidak">tidak</option><option value="ya">ya</option></select></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>10</span>Pewawancara &amp; tanggal</legend>
+      <label>Pewawancara <input name="pewawancara" list="dl-pewawancara"></label>
+      <datalist id="dl-pewawancara"></datalist>
+      <label>Tanggal wawancara <input name="tanggal_wawancara" type="date"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Catatan <small>tidak masuk aplikasi</small></legend>
+      <textarea name="catatan" rows="2"></textarea>
+    </fieldset>
+  </form>
+
+  <div class="baris akhir">
+    <button type="button" class="bahaya" id="tombol-hapus">Hapus entri</button>
+    <button type="button" class="utama" data-kembali>✓ Selesai</button>
+  </div>
+</section>
+
+<!-- ============ LAYAR 3: KAMERA PEMANDU ============ -->
+<section id="layar-kamera" hidden>
+  <video id="video" playsinline muted autoplay></video>
+  <div id="bingkai"><div class="grid"></div><div class="kotak"></div></div>
+
+  <div id="kam-atas">
+    <div class="baris">
+      <button type="button" class="ikon" data-kembali aria-label="Tutup">✕</button>
+      <b id="kam-judul">M01</b>
+      <select id="kam-posisi" aria-label="Posisi ukiran">
+        <option value="berdiri">Ukiran berdiri</option>
+        <option value="rebah">Ukiran rebah (di meja)</option>
+      </select>
+    </div>
+    <div class="tab-sudut">
+      <button type="button" data-tab="depan">1 Depan</button>
+      <button type="button" data-tab="samping">2 Samping</button>
+      <button type="button" data-tab="detail">3 Detail</button>
+    </div>
+    <p id="kam-petunjuk"></p>
+  </div>
+
+  <div id="putaran" hidden>
+    <div class="skala">
+      <i class="zona" id="zona-kiri"></i><i class="zona" id="zona-kanan"></i>
+      <i class="tengah"></i><b id="jarum"></b>
+    </div>
+    <div class="baris"><span id="putar-teks"></span>
+      <button type="button" id="tombol-arah">Atur arah depan di sini</button></div>
+  </div>
+
+  <div id="waterpass"><i class="sasaran"></i><b id="gelembung"></b></div>
+  <div id="hitung-mundur" hidden></div>
+
+  <div id="kam-bawah">
+    <p id="kam-status">Menyiapkan kamera…</p>
+    <div class="baris">
+      <label class="timer"><input type="checkbox" id="kam-timer"> Timer 2 dtk</label>
+      <button type="button" id="tombol-jepret" aria-label="Jepret"></button>
+      <button type="button" id="tombol-abaikan">Abaikan sensor</button>
+    </div>
+  </div>
+
+  <div id="pratinjau" hidden>
+    <img id="prat-gambar" alt="Hasil foto">
+    <ul id="prat-cek"></ul>
+    <div class="baris">
+      <button type="button" id="prat-ulang">↺ Ulangi</button>
+      <button type="button" class="utama" id="prat-simpan">✓ Simpan foto</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ LAYAR 4: SETELAN ============ -->
+<section id="layar-setelan" class="layar" hidden>
+  <div class="bar-form">
+    <button type="button" class="kembali" data-kembali>‹ Kembali</button>
+    <h2>Setelan</h2><span></span>
+  </div>
+  <fieldset>
+    <legend>Protokol foto <small>samakan untuk semua motif</small></legend>
+    <label>Sudut foto samping (derajat dari depan)
+      <input type="number" id="set-samping" min="20" max="90" step="5"></label>
+    <label>Batas miring yang diterima (derajat)
+      <input type="number" id="set-miring" min="1" max="5" step="0.5"></label>
+    <label>Batas selisih putar foto samping (derajat)
+      <input type="number" id="set-putar" min="1" max="10" step="1"></label>
+    <p class="bantu">Jangan diubah di tengah pengumpulan data, supaya semua foto memakai aturan yang sama. Nilai ini ikut tercatat di <code>laporan_foto.csv</code>.</p>
+  </fieldset>
+  <fieldset>
+    <legend>Data di HP ini</legend>
+    <p class="bantu" id="set-info"></p>
+    <button type="button" class="bahaya" id="tombol-hapus-semua">Hapus SEMUA data</button>
+    <p class="bantu">Lakukan hanya setelah ZIP terakhir sudah tersalin di laptop.</p>
+  </fieldset>
+  <p class="kaki">Pencatat Motif versi <span id="versi"></span> · data hanya disimpan di HP ini, tidak dikirim ke internet.</p>
+</section>
+
+<div id="pesan" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
