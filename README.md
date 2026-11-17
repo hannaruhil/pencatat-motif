@@ -66,8 +66,8 @@ Sebaiknya jangan buka lalu *Save* CSV di Excel, karena angka 0 di depan nomor HP
 
 ## Catatan teknis (bekal tanya-jawab juri)
 
-- **Waterpass**: sensor orientasi HP (alpha, beta, gamma) diubah menjadi arah gravitasi. Dari situ dihitung **kemiringan kamera** dan **putaran seperti setir**. Batas lurus ±2° (bisa diubah di Setelan).
-- **Sudut samping 45°**: giroskop mencatat arah kamera saat foto depan. Saat foto samping, selisih arahnya diukur. Batas ±3°.
+- **Waterpass**: sensor orientasi HP (alpha, beta, gamma) diubah menjadi arah gravitasi. Dari situ dihitung **kemiringan kamera** dan **putaran seperti setir**. Batas lurus ±3° (bisa diubah di Setelan). Petunjuk di layar menyebut arah gerak (mis. "kamera terlalu menunduk — dongakkan sedikit").
+- **Sudut samping 45°**: giroskop mencatat arah kamera saat foto depan. Saat foto samping, selisih arahnya diukur. Batas ±5°. HP baru dicek "diam" setelah tombol jepret ditekan (sesudah timer), jadi tidak perlu menunggu sebelum menekan.
 - **Mutu foto**: kecerahan rata-rata, dan ketajaman dihitung dari variasi tepi (Laplacian).
 - **`laporan_foto.csv`**: sudut terukur untuk setiap foto. Ini bukti bahwa protokol foto diterapkan sama untuk semua motif.
 - **SKD di HP** memakai aturan yang sama dengan `build.py`. Sudah diuji: hasil keduanya sama.

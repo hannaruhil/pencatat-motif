@@ -16,7 +16,7 @@
 // ---------------------------------------------------------------------
 // 1. KONSTANTA
 // ---------------------------------------------------------------------
-const VERSI = '1.0';
+const VERSI = '1.1';
 
 // Urutan kolom HARUS sama dengan data/entri_motif.csv (dibaca build.py)
 const KOLOM = ['contoh', 'kode', 'nama_lokal', 'nama_indonesia', 'ciri_visual', 'varian', 'teknik', 'alat',
@@ -36,10 +36,14 @@ const NAMA_BIDANG = {
 };
 
 // Setelan protokol foto (disimpan di HP)
-const SETELAN_AWAL = { samping: 45, tolMiring: 2, tolPutar: 3, timer: true };
+// protokol 2 (17 Nov 2026): batas dilonggarkan (miring ±3°, putar ±5°) setelah uji di HP asli
+const SETELAN_AWAL = { samping: 45, tolMiring: 3, tolPutar: 5, timer: true, protokol: 2 };
 const setelan = (() => {
-  try { return { ...SETELAN_AWAL, ...JSON.parse(localStorage.getItem('pencatat.setelan') || '{}') }; }
-  catch (e) { return { ...SETELAN_AWAL }; }
+  try {
+    const lama = JSON.parse(localStorage.getItem('pencatat.setelan') || '{}');
+    if (lama.protokol !== SETELAN_AWAL.protokol) { delete lama.tolMiring; delete lama.tolPutar; }
+    return { ...SETELAN_AWAL, ...lama, protokol: SETELAN_AWAL.protokol };
+  } catch (e) { return { ...SETELAN_AWAL }; }
 })();
 function simpanSetelan() {
   try { localStorage.setItem('pencatat.setelan', JSON.stringify(setelan)); } catch (e) { /* abaikan */ }
@@ -480,18 +484,34 @@ function dariOrientasi(ev) {
     const arah = deg(Math.atan2(dx, dy));
     const kunci = (ev.type === 'deviceorientationabsolute' || ev.absolute) ? 'arahAbs' : 'arahRel';
     const lama = sensor[kunci];
-    sensor[kunci] = lama == null ? arah : putar180(lama + 0.4 * putar180(arah - lama));
+    sensor[kunci] = lama == null ? arah : putar180(lama + 0.25 * putar180(arah - lama));   // jarum lebih tenang
   }
 }
 window.addEventListener('deviceorientation', dariOrientasi);
 window.addEventListener('deviceorientationabsolute', dariOrientasi);
 
-// HP dianggap diam kalau dalam 0,7 detik terakhir geraknya < 0,5 derajat
+// HP dianggap diam kalau dalam 0,5 detik terakhir geraknya < 1 derajat
 function hpDiam() {
-  const r = sensor.riwayat;
-  if (r.length < 4) return false;
+  const kini = performance.now();
+  const r = sensor.riwayat.filter(x => kini - x.t <= 500);
+  if (r.length < 3) return false;
   const akhir = r[r.length - 1].u;
-  return r.every(x => deg(Math.acos(batas(x.u[0] * akhir[0] + x.u[1] * akhir[1] + x.u[2] * akhir[2], -1, 1))) < 0.5);
+  return r.every(x => deg(Math.acos(batas(x.u[0] * akhir[0] + x.u[1] * akhir[1] + x.u[2] * akhir[2], -1, 1))) < 1);
+}
+
+// Kalimat arah: HP harus digerakkan ke mana (bukan sekadar "miring 3°")
+function arahMiring(m, t) {
+  const n = v => `${Math.abs(v).toFixed(1).replace(".", ",")}°`;
+  if (t.elev >= 80) {                                   // kamera menghadap ke bawah
+    if (Math.abs(m.dy) >= Math.abs(m.dx))
+      return m.dy > 0 ? `Turunkan sedikit sisi ATAS HP (${n(m.dy)})` : `Angkat sedikit sisi ATAS HP (${n(m.dy)})`;
+    return m.dx > 0 ? `Turunkan sedikit sisi KANAN HP (${n(m.dx)})` : `Angkat sedikit sisi KANAN HP (${n(m.dx)})`;
+  }
+  if (Math.abs(m.dy) >= Math.abs(m.dx))
+    return m.dy > 0 ? `Kamera terlalu menunduk — dongakkan sedikit (${n(m.dy)})`
+      : `Kamera terlalu mendongak — tundukkan sedikit (${n(m.dy)})`;
+  return m.dx < 0 ? `HP miring — putar sedikit ↺ berlawanan jarum jam (${n(m.dx)})`
+    : `HP miring — putar sedikit ↻ searah jarum jam (${n(m.dx)})`;
 }
 
 // Sasaran tiap sudut foto
@@ -535,17 +555,18 @@ function ukurPutar() {
 // ---------------------------------------------------------------------
 const video = $('#video');
 const K = { stream: null, sudut: 'depan', abaikan: false, siap: false, hitung: null, ulang: null,
+  lurusTadi: false, putarTadi: false, tahan: 0,
   kunciLayar: null, tungguSensor: false, blob: null, thumb: null, info: null };
 
 const PETUNJUK = {
   berdiri: {
-    depan: 'Tripod tepat di depan ukiran, kamera setinggi tengah ukiran. Seluruh ukiran masuk kotak putus-putus.',
-    samping: 'Geser tripod melingkar ke kiri atau kanan, kamera tetap menghadap ukiran, sampai jarum masuk zona hijau.',
+    depan: 'Tripod tepat di depan ukiran, kamera setinggi tengah ukiran. Ikuti tulisan di bawah sampai titik hijau.',
+    samping: '1) Pindahkan tripod ke kiri/kanan depan ukiran. 2) Hadapkan kamera ke ukiran lagi. 3) Jarum putih harus di zona hijau.',
     detail: 'Dekatkan tripod. Isi kotak kuning dengan bagian paling khas motif.',
   },
   rebah: {
-    depan: 'Kamera tepat di atas ukiran, menghadap lurus ke bawah. Seluruh ukiran masuk kotak.',
-    samping: 'Miringkan kamera dari atas sampai titik di tengah (sudut samping), tetap menghadap ukiran.',
+    depan: 'Kamera di atas ukiran, menghadap ke bawah. Ikuti tulisan di bawah sampai titik hijau.',
+    samping: 'Mundurkan kamera lalu miringkan menghadap ukiran, sampai titik hijau (sudut 45°).',
     detail: 'Dekatkan kamera dari atas. Isi kotak kuning dengan bagian paling khas motif.',
   },
 };
@@ -610,6 +631,7 @@ document.addEventListener('visibilitychange', () => {
 function pilihSudut(sudut) {
   K.sudut = sudut;
   K.abaikan = false;
+  K.lurusTadi = K.putarTadi = false;
   batalHitung();
   $('#tombol-abaikan').classList.remove('aktif');
   $$('.tab-sudut button').forEach(b => {
@@ -690,31 +712,34 @@ function perbaruiPanduan() {
     siap = !K.tungguSensor;
     teks = K.tungguSensor ? 'Menunggu sensor kemiringan…' : 'Sensor kemiringan tidak terdeteksi — foto tetap bisa diambil';
   } else {
-    const lurus = m.err <= setelan.tolMiring;
+    // Ambang "lengket" supaya tidak berkedip: masuk di (batas − 0,7°), keluar baru di batas.
+    // Jadi angka yang tercatat di laporan_foto.csv tetap selalu ≤ batas.
+    const lurus = m.err <= setelan.tolMiring - (K.lurusTadi ? 0 : 0.7);
+    K.lurusTadi = lurus;
     wp.classList.toggle('lurus', lurus);
     let putarOk = true, teksPutar = '';
     if (t.putar) {
       const p = ukurPutar();
       if (!p) {
         putarOk = false;
-        teksPutar = 'Arah depan belum ada: ambil foto DEPAN dulu, atau arahkan ke depan lalu tekan "Atur arah depan".';
+        teksPutar = 'Ambil foto DEPAN dulu (arah depan tercatat otomatis), atau hadapkan lurus ke ukiran lalu tekan "Atur arah depan".';
         $('#putar-teks').textContent = 'arah depan belum ada';
         $('#jarum').style.left = '50%';
       } else {
-        putarOk = p.err <= setelan.tolPutar;
+        putarOk = p.err <= setelan.tolPutar - (K.putarTadi ? 0 : 1.5);
+        K.putarTadi = putarOk;
         $('#jarum').style.left = `${(batas(p.delta, -90, 90) + 90) / 180 * 100}%`;
         $('#putar-teks').textContent = `${Math.abs(p.delta).toFixed(0)}° / ${setelan.samping}°` + (p.jenis === 'kompas' ? ' (kompas)' : '');
         if (!putarOk) teksPutar = Math.abs(p.delta) < setelan.samping
-          ? `Geser tripod lagi (${(setelan.samping - Math.abs(p.delta)).toFixed(0)}° lagi)`
-          : `Terlalu jauh, kembali ${(Math.abs(p.delta) - setelan.samping).toFixed(0)}°`;
+          ? `Geser tripod lebih ke samping (kurang ${(setelan.samping - Math.abs(p.delta)).toFixed(0)}°)`
+          : `Kebablasan — geser tripod kembali sedikit (${(Math.abs(p.delta) - setelan.samping).toFixed(0)}°)`;
       }
     }
-    const diam = hpDiam();
-    siap = lurus && putarOk && diam;
-    if (!lurus) teks = `Miring ${m.err.toFixed(1)}° — geser HP sampai titik masuk lingkaran`;
+    // HP diam TIDAK disyaratkan di sini: dicek otomatis sesudah tombol ditekan (lihat mulaiJepret)
+    siap = lurus && putarOk;
+    if (!lurus) teks = arahMiring(m, t);
     else if (!putarOk) teks = teksPutar;
-    else if (!diam) teks = '✓ Lurus — tunggu HP diam…';
-    else teks = '✓ Siap. Tekan tombol jepret';
+    else teks = '✓ Posisi pas. Tekan tombol jepret';
 
     // HP dimiringkan melebar tapi layar tidak ikut berputar -> foto akan miring 90°
     if (t.elev < 80 && Math.abs(Math.abs(m.guling) - 90) < 30 && innerHeight > innerWidth) {
@@ -722,7 +747,9 @@ function perbaruiPanduan() {
       siap = false;
     }
   }
+  if (siap && !K.siap && navigator.vibrate) navigator.vibrate(30);   // getar pendek: "sudah pas"
   K.siap = siap;
+  if (K.tahan && siap) teks = 'Tahan… menunggu HP diam';
   status.textContent = teks;
   status.className = siap ? 'siap' : 'belum';
   $('#tombol-jepret').classList.toggle('siap', siap);
@@ -733,22 +760,31 @@ function mulaiJepret() {
   if (!K.stream || !$('#pratinjau').hidden) return;
   if (K.hitung) { batalHitung(); return pesan('Timer dibatalkan'); }
   if (!K.siap) return pesan($('#kam-status').textContent);
-  if (!setelan.timer) return jepret();
-  let sisa = 20;
+  // Urutan: (timer 2 dtk) -> tunggu HP diam (maks. 4 dtk) -> jepret.
+  // Batal hanya kalau posisi benar-benar keluar zona (ambang lengket), bukan karena getaran kecil.
+  let sisa = setelan.timer ? 20 : 0;
   const el = $('#hitung-mundur');
-  el.hidden = false;
+  el.hidden = !sisa;
   el.textContent = '2';
   $('#tombol-jepret').classList.add('hitung');
   K.hitung = setInterval(() => {
-    if (!K.siap) { batalHitung(); return pesan('HP bergerak — timer dibatalkan, coba lagi'); }
-    sisa--;
-    el.textContent = String(Math.ceil(sisa / 10));
-    if (sisa <= 0) { batalHitung(); jepret(); }
+    if (!K.siap) { batalHitung(); return pesan('Posisi bergeser — atur lagi lalu tekan jepret'); }
+    if (sisa > 0) {
+      sisa--;
+      el.textContent = String(Math.ceil(sisa / 10));
+      if (sisa > 0) return;
+      el.hidden = true;
+    }
+    const pakaiSensor = sensor.ada && !K.abaikan;
+    if (!pakaiSensor || hpDiam()) { batalHitung(); jepret(); return; }
+    K.tahan++;
+    if (K.tahan > 40) { batalHitung(); pesan('HP masih bergoyang — jangan sentuh HP, pakai timer'); }
   }, 100);
 }
 function batalHitung() {
   clearInterval(K.hitung);
   K.hitung = null;
+  K.tahan = 0;
   $('#hitung-mundur').hidden = true;
   $('#tombol-jepret').classList.remove('hitung');
 }
