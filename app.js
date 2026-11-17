@@ -16,7 +16,7 @@
 // ---------------------------------------------------------------------
 // 1. KONSTANTA
 // ---------------------------------------------------------------------
-const VERSI = '1.1';
+const VERSI = '1.2';
 
 // Urutan kolom HARUS sama dengan data/entri_motif.csv (dibaca build.py)
 const KOLOM = ['contoh', 'kode', 'nama_lokal', 'nama_indonesia', 'ciri_visual', 'varian', 'teknik', 'alat',
@@ -619,6 +619,7 @@ function hentikanKamera() {
   K.kunciLayar = null;
   $('#pratinjau').hidden = true;
   bebaskanURL('prat');
+  tutupPenyunting();
 }
 
 async function kunciLayarNyala() {      // layar tidak mati selama memotret
@@ -690,7 +691,7 @@ window.addEventListener('resize', aturBingkai);
 
 // Dipanggil 10x per detik: perbarui waterpass, jarum putar, dan status tombol
 function perbaruiPanduan() {
-  if (!S.aktif || !$('#pratinjau').hidden) return;
+  if (!S.aktif || !$('#pratinjau').hidden || !$('#penyunting').hidden) return;
   const posisi = S.aktif._posisi || 'berdiri';
   const t = sasaran(posisi, K.sudut);
   const wp = $('#waterpass');
@@ -757,7 +758,7 @@ function perbaruiPanduan() {
 
 // Jepret: dengan timer 2 detik supaya HP tidak goyang karena tersentuh jari
 function mulaiJepret() {
-  if (!K.stream || !$('#pratinjau').hidden) return;
+  if (!K.stream || !$('#pratinjau').hidden || !$('#penyunting').hidden) return;
   if (K.hitung) { batalHitung(); return pesan('Timer dibatalkan'); }
   if (!K.siap) return pesan($('#kam-status').textContent);
   // Urutan: (timer 2 dtk) -> tunggu HP diam (maks. 4 dtk) -> jepret.
@@ -793,7 +794,7 @@ document.addEventListener('keydown', ev => {      // tombol remote Bluetooth / E
   if (S.layar !== 'kamera') return;
   if (['Enter', ' ', 'AudioVolumeUp', 'AudioVolumeDown', 'VolumeUp', 'VolumeDown'].includes(ev.key)) {
     ev.preventDefault();
-    if (!$('#pratinjau').hidden) return;
+    if (!$('#pratinjau').hidden || !$('#penyunting').hidden) return;
     mulaiJepret();
   }
 });
@@ -820,6 +821,7 @@ async function jepret() {
     tajam: mutu.tajam, terang: mutu.terang, lebar: w, tinggi: h, waktu: jamSekarang(),
     batas_miring: setelan.tolMiring, batas_putar: setelan.tolPutar,
     arahRel: sensor.arahRel, arahAbs: sensor.arahAbs, sesi: sensor.sesi,
+    sumber: 'kamera', koreksi: '', waktu_file: '',
   };
   K.blob = await new Promise(ok => kanvas.toBlob(ok, 'image/jpeg', 0.92));
   K.thumb = await kecilkan(kanvas, 320);
@@ -827,16 +829,21 @@ async function jepret() {
 
   bebaskanURL('prat');
   $('#prat-gambar').src = buatURL('prat', K.blob);
-  const cek = [];
-  cek.push(mutu.tajam < 40 ? ['awas', 'Mungkin BURAM — perbesar foto dan periksa'] : ['baik', 'Ketajaman cukup']);
-  if (mutu.terang < 60) cek.push(['awas', 'Terlalu GELAP — tambah cahaya (jangan pakai lampu kilat)']);
-  else if (mutu.terang > 210) cek.push(['awas', 'Terlalu TERANG — hindari sinar matahari langsung']);
-  else cek.push(['baik', 'Terang cukup']);
+  const cek = cekDasar(mutu);
   if (m) cek.push(['baik', `Miring ${m.err.toFixed(1)}°` + (p ? ` · putar ${Math.abs(p.delta).toFixed(0)}°` : '')]);
   else cek.push(['awas', 'Tanpa sensor — sudut tidak tercatat']);
   cek.push(['baik', `${w} × ${h} piksel`]);
   $('#prat-cek').innerHTML = cek.map(([k, s]) => `<li class="${k}">${esc(s)}</li>`).join('');
   $('#pratinjau').hidden = false;
+}
+
+function cekDasar(mutu) {
+  const cek = [];
+  cek.push(mutu.tajam < 40 ? ['awas', 'Mungkin BURAM — perbesar foto dan periksa'] : ['baik', 'Ketajaman cukup']);
+  if (mutu.terang < 60) cek.push(['awas', 'Terlalu GELAP — tambah cahaya (jangan pakai lampu kilat)']);
+  else if (mutu.terang > 210) cek.push(['awas', 'Terlalu TERANG — hindari sinar matahari langsung']);
+  else cek.push(['baik', 'Terang cukup']);
+  return cek;
 }
 
 function kecilkan(sumber, sisi) {
@@ -905,6 +912,479 @@ $('#prat-simpan').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------------
+// 9b. FOTO DARI GALERI (CADANGAN)
+//     Sudut pengambilan TIDAK bisa diubah sesudah foto jadi. Yang bisa dibuat seragam:
+//     perspektif 4 titik (depan/detail, ukiran datar), luruskan, potong 4:3 dengan ukiran
+//     di tengah, ukuran sama. Selalu ditandai sumber=galeri di laporan_foto.csv.
+// ---------------------------------------------------------------------
+const RASIO = 4 / 3;                     // sama dengan foto besar di website ("Motif hari ini")
+const KELUAR_L = 2400, KELUAR_T = 1800;  // ukuran foto hasil (build.py lalu mengecilkan ke 1600)
+const LATAR = '#e9e3da';                 // warna polos untuk bagian kosong (warna garis website)
+const G = { file: null, asli: null, sumber: null, kecilAsli: null, kecilSumber: null, langkah: 0, titik: null, seret: null,
+  rot90: 0, lurus: 0, potong: null, perspektif: false, tata: null };
+const kanvasS = $('#sunt-kanvas');
+
+$('#tombol-galeri').addEventListener('click', () => {
+  if (!S.aktif || !$('#pratinjau').hidden) return;
+  const ok = confirm('Foto galeri hanya CADANGAN.\n\n' +
+    'Sudut pengambilannya tidak bisa diukur, dan foto akan ditandai "galeri" di laporan_foto.csv.' +
+    (K.sudut === 'samping' ? '\nFoto SAMPING dari galeri tidak dijamin 45°.' : '') +
+    '\nUtamakan memotret dengan kamera Pencatat.\n\nLanjut pilih foto?');
+  if (!ok) return;
+  $('#pilih-galeri').value = '';
+  $('#pilih-galeri').click();
+});
+
+$('#pilih-galeri').addEventListener('change', async ev => {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file || S.layar !== 'kamera') return;
+  batalHitung();
+  try { G.asli = await bacaGambar(file); }
+  catch (e) { return pesan('Foto tidak bisa dibuka. Coba foto lain (JPG/PNG).'); }
+  Object.assign(G, { file, sumber: G.asli, rot90: 0, lurus: 0, perspektif: false, potong: null, seret: null });
+  G.kecilAsli = G.kecilSumber = salinanKecil(G.asli);
+  $('#sunt-lurus').value = 0;
+  $('#sunt-lurus-angka').textContent = '0°';
+  $('#penyunting').hidden = false;
+  if (K.sudut === 'samping') mulaiLangkah2(); else mulaiLangkah1();   // samping: tanpa perspektif
+});
+
+// Foto dibaca dengan arah EXIF yang benar, lalu dibatasi 4000 px supaya memori HP cukup
+async function bacaGambar(file) {
+  let gb, url = null;
+  try { gb = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) {
+    url = URL.createObjectURL(file);
+    gb = await new Promise((ok, gagal) => { const im = new Image(); im.onload = () => ok(im); im.onerror = gagal; im.src = url; });
+  }
+  const w0 = gb.naturalWidth || gb.width, h0 = gb.naturalHeight || gb.height;
+  const sk = Math.min(1, 4000 / Math.max(w0, h0));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w0 * sk);
+  c.height = Math.round(h0 * sk);
+  c.getContext('2d').drawImage(gb, 0, 0, c.width, c.height);
+  if (gb.close) gb.close();
+  if (url) URL.revokeObjectURL(url);
+  return c;
+}
+
+// Salinan kecil hanya untuk tampilan di layar (supaya geser terasa lancar); hasil akhir tetap dari foto penuh
+function salinanKecil(c) {
+  const sk = Math.min(1, 1400 / Math.max(c.width, c.height));
+  if (sk === 1) return c;
+  const k = document.createElement('canvas');
+  k.width = Math.round(c.width * sk);
+  k.height = Math.round(c.height * sk);
+  const x = k.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(c, 0, 0, k.width, k.height);
+  return k;
+}
+
+function tutupPenyunting() {
+  $('#penyunting').hidden = true;
+  Object.assign(G, { asli: null, sumber: null, kecilAsli: null, kecilSumber: null, seret: null, langkah: 0 });
+  kanvasS.width = kanvasS.height = 1;            // bebaskan memori
+}
+
+function judulSunting(teks) {
+  $('#sunt-judul').textContent = `${S.aktif.kode} · ${NAMA_SUDUT[K.sudut]} (galeri) — ${teks}`;
+}
+
+function mulaiLangkah1() {
+  G.langkah = 1;
+  const w = G.asli.width, h = G.asli.height;
+  G.titik = [[0.15 * w, 0.15 * h], [0.85 * w, 0.15 * h], [0.85 * w, 0.85 * h], [0.15 * w, 0.85 * h]];
+  judulSunting('Langkah 1/2: Perspektif');
+  $('#sunt-petunjuk').textContent = 'Geser titik 1–4 ke sudut ukiran: 1 kiri-atas, 2 kanan-atas, 3 kanan-bawah, ' +
+    '4 kiri-bawah. Cocok untuk ukiran datar (panel/relief). Kalau tidak perlu, tekan Lewati.';
+  $('#sunt-alat').hidden = true;
+  $('#sunt-lewati').hidden = false;
+  $('#sunt-lanjut').textContent = 'Terapkan';
+  gambarSunting();
+}
+
+function mulaiLangkah2(potong) {
+  G.langkah = 2;
+  judulSunting(K.sudut === 'samping' ? 'Luruskan & potong' : 'Langkah 2/2: Luruskan & potong');
+  $('#sunt-alat').hidden = false;
+  $('#sunt-lewati').hidden = true;
+  $('#sunt-lanjut').textContent = 'Selesai';
+  G.potong = potong || potongAwal();
+  gambarSunting();
+}
+
+// Ukuran foto sesudah diputar (kotak luar), dalam piksel foto
+function ukuranPutar() {
+  const a = rad(G.rot90 * 90 + G.lurus), w = G.sumber.width, h = G.sumber.height;
+  const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  return { a, BW: w * c + h * s, BH: w * s + h * c };
+}
+function potongAwal() {                           // kotak 4:3 terbesar di tengah foto
+  const { BW, BH } = ukuranPutar();
+  return { cx: 0, cy: 0, w: Math.min(BW, BH * RASIO) };
+}
+function aturPotong(p) {                          // jaga kotak potong dalam batas wajar
+  const { BW, BH } = ukuranPutar();
+  p.w = batas(p.w, 0.08 * Math.min(BW, BH), 2 * Math.max(BW, BH * RASIO));
+  p.cx = batas(p.cx, -BW / 2, BW / 2);
+  p.cy = batas(p.cy, -BH / 2, BH / 2);
+  return p;
+}
+// Apakah kotak potong keluar dari foto (bagian itu nanti diisi warna polos)?
+function adaKosong() {
+  const { a } = ukuranPutar();
+  const { cx, cy, w } = G.potong, h = w / RASIO;
+  const sw = G.sumber.width / 2 + 1, sh = G.sumber.height / 2 + 1;
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([i, j]) => {
+    const fx = cx + i * w / 2, fy = cy + j * h / 2;
+    const x = fx * Math.cos(a) + fy * Math.sin(a), y = -fx * Math.sin(a) + fy * Math.cos(a);
+    return Math.abs(x) > sw || Math.abs(y) > sh;
+  });
+}
+
+function siapkanKanvas() {
+  const r = kanvasS.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  kanvasS.width = Math.round(r.width * dpr);
+  kanvasS.height = Math.round(r.height * dpr);
+  const x = kanvasS.getContext('2d');
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.fillStyle = '#111';
+  x.fillRect(0, 0, r.width, r.height);
+  x.imageSmoothingQuality = 'high';
+  return { x, W: r.width, H: r.height };
+}
+
+function gambarSunting() {
+  if ($('#penyunting').hidden || !G.sumber) return;
+  const { x, W, H } = siapkanKanvas();
+  if (G.langkah === 1) gambarLangkah1(x, W, H);
+  else gambarLangkah2(x, W, H);
+}
+
+function gambarLangkah1(x, W, H) {
+  const w = G.asli.width, h = G.asli.height;
+  const s = Math.min((W - 28) / w, (H - 28) / h), ox = (W - w * s) / 2, oy = (H - h * s) / 2;
+  G.tata = { s, ox, oy };
+  x.drawImage(G.kecilAsli, ox, oy, w * s, h * s);
+  const L = G.titik.map(([u, v]) => [ox + u * s, oy + v * s]);
+  x.beginPath();
+  L.forEach(([px, py], i) => (i ? x.lineTo(px, py) : x.moveTo(px, py)));
+  x.closePath();
+  x.fillStyle = 'rgba(244,180,0,.15)';
+  x.fill();
+  x.lineWidth = 2;
+  x.strokeStyle = '#f4b400';
+  x.stroke();
+  L.forEach(([px, py], i) => {
+    x.beginPath();
+    x.arc(px, py, 13, 0, 2 * Math.PI);
+    x.fillStyle = 'rgba(244,180,0,.9)';
+    x.fill();
+    x.strokeStyle = '#000';
+    x.stroke();
+    x.fillStyle = '#000';
+    x.font = 'bold 14px system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(String(i + 1), px, py + 1);
+  });
+  // Kaca pembesar saat titik digeser (jari menutupi titik)
+  if (G.seret && G.seret.jenis === 'titik') {
+    const [u, v] = G.titik[G.seret.i], [px, py] = L[G.seret.i];
+    const r = 58, z = 3;
+    const lx = px < W / 2 ? W - r - 8 : r + 8, ly = r + 8;
+    x.save();
+    x.beginPath();
+    x.arc(lx, ly, r, 0, 2 * Math.PI);
+    x.clip();
+    x.fillStyle = '#111';
+    x.fillRect(lx - r, ly - r, 2 * r, 2 * r);
+    const sisi = 2 * r / (s * z);
+    x.drawImage(G.asli, u - sisi / 2, v - sisi / 2, sisi, sisi, lx - r, ly - r, 2 * r, 2 * r);
+    x.restore();
+    x.strokeStyle = '#fff';
+    x.lineWidth = 2;
+    x.beginPath();
+    x.arc(lx, ly, r, 0, 2 * Math.PI);
+    x.moveTo(lx - 12, ly); x.lineTo(lx + 12, ly);
+    x.moveTo(lx, ly - 12); x.lineTo(lx, ly + 12);
+    x.stroke();
+  }
+}
+
+function gambarLangkah2(x, W, H) {
+  const { a, BW, BH } = ukuranPutar();
+  const p = G.potong, ph = p.w / RASIO;
+  let s;
+  if (G.seret) s = G.seret.s;                      // skala dibekukan selama digeser (tidak melompat)
+  else {
+    const VW = Math.max(BW, 2 * Math.abs(p.cx) + p.w), VH = Math.max(BH, 2 * Math.abs(p.cy) + ph);
+    s = Math.min((W - 20) / VW, (H - 20) / VH);
+  }
+  G.tata = { s, W, H };
+  const rx = W / 2 + s * (p.cx - p.w / 2), ry = H / 2 + s * (p.cy - ph / 2), rw = s * p.w, rh = s * ph;
+  x.fillStyle = LATAR;
+  x.fillRect(rx, ry, rw, rh);
+  x.save();
+  x.translate(W / 2, H / 2);
+  x.scale(s, s);
+  x.rotate(a);
+  x.drawImage(G.kecilSumber, -G.sumber.width / 2, -G.sumber.height / 2, G.sumber.width, G.sumber.height);
+  x.restore();
+  // gelapkan bagian yang terbuang
+  x.beginPath();
+  x.rect(0, 0, W, H);
+  x.rect(rx, ry, rw, rh);
+  x.fillStyle = 'rgba(0,0,0,.6)';
+  x.fill('evenodd');
+  // garis sepertiga
+  x.strokeStyle = 'rgba(255,255,255,.35)';
+  x.lineWidth = 1;
+  x.beginPath();
+  for (const f of [1 / 3, 2 / 3]) {
+    x.moveTo(rx + rw * f, ry); x.lineTo(rx + rw * f, ry + rh);
+    x.moveTo(rx, ry + rh * f); x.lineTo(rx + rw, ry + rh * f);
+  }
+  x.stroke();
+  // kotak persegi = bagian yang tampil di kartu motif website
+  x.setLineDash([6, 5]);
+  x.strokeStyle = '#f4b400';
+  x.lineWidth = 2;
+  x.strokeRect(rx + (rw - rh) / 2, ry, rh, rh);
+  x.setLineDash([]);
+  x.fillStyle = '#f4b400';
+  x.font = '12px system-ui, sans-serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'top';
+  x.fillText('tampil di kartu', rx + rw / 2, ry + 4);
+  // bingkai & pegangan sudut
+  x.strokeStyle = '#fff';
+  x.lineWidth = 2;
+  x.strokeRect(rx, ry, rw, rh);
+  x.fillStyle = '#fff';
+  [[rx, ry], [rx + rw, ry], [rx + rw, ry + rh], [rx, ry + rh]].forEach(([px, py]) => x.fillRect(px - 8, py - 8, 16, 16));
+
+  $('#sunt-petunjuk').textContent = 'Geser kotak putih supaya ukiran di tengah. Tarik pojok kotak untuk ' +
+    'memperbesar/memperkecil. Ukiran sebaiknya utuh di kotak kuning (tampil di kartu motif).' +
+    (adaKosong() ? ' ⚠ Ada bagian kosong — akan diisi warna polos.' : '');
+}
+
+// Sentuhan: geser titik (langkah 1) atau geser/ubah ukuran kotak (langkah 2)
+function posisiSentuh(ev) {
+  const r = kanvasS.getBoundingClientRect();
+  return [ev.clientX - r.left, ev.clientY - r.top];
+}
+kanvasS.addEventListener('pointerdown', ev => {
+  if (!G.sumber || !G.tata) return;
+  const [px, py] = posisiSentuh(ev);
+  if (G.langkah === 1) {
+    const { s, ox, oy } = G.tata;
+    let terdekat = -1, jarak = 64;
+    G.titik.forEach(([u, v], i) => {
+      const d = Math.hypot(ox + u * s - px, oy + v * s - py);
+      if (d < jarak) { jarak = d; terdekat = i; }
+    });
+    if (terdekat < 0) return;
+    const [u, v] = G.titik[terdekat];
+    G.seret = { jenis: 'titik', i: terdekat, dx: ox + u * s - px, dy: oy + v * s - py };
+  } else {
+    const { s, W, H } = G.tata, p = G.potong, ph = p.w / RASIO;
+    const rx = W / 2 + s * (p.cx - p.w / 2), ry = H / 2 + s * (p.cy - ph / 2);
+    const pojok = [[rx, ry], [rx + s * p.w, ry], [rx + s * p.w, ry + s * ph], [rx, ry + s * ph]];
+    const dekatPojok = pojok.some(([qx, qy]) => Math.hypot(qx - px, qy - py) < 36);
+    G.seret = { jenis: dekatPojok ? 'ukur' : 'geser', s, px, py, cx: p.cx, cy: p.cy };
+  }
+  try { kanvasS.setPointerCapture(ev.pointerId); } catch (e) { /* abaikan */ }
+  gambarSunting();
+});
+kanvasS.addEventListener('pointermove', ev => {
+  if (!G.seret) return;
+  const [px, py] = posisiSentuh(ev);
+  if (G.seret.jenis === 'titik') {
+    const { s, ox, oy } = G.tata;
+    G.titik[G.seret.i] = [
+      batas((px + G.seret.dx - ox) / s, 0, G.asli.width),
+      batas((py + G.seret.dy - oy) / s, 0, G.asli.height),
+    ];
+  } else if (G.seret.jenis === 'geser') {
+    const { s } = G.seret;
+    G.potong.cx = G.seret.cx + (px - G.seret.px) / s;
+    G.potong.cy = G.seret.cy + (py - G.seret.py) / s;
+    aturPotong(G.potong);
+  } else {
+    const { s } = G.seret, { W, H } = G.tata;
+    const fx = (px - W / 2) / s, fy = (py - H / 2) / s;
+    G.potong.w = 2 * Math.max(Math.abs(fx - G.potong.cx), Math.abs(fy - G.potong.cy) * RASIO);
+    aturPotong(G.potong);
+  }
+  gambarSunting();
+});
+['pointerup', 'pointercancel'].forEach(n => kanvasS.addEventListener(n, () => {
+  if (!G.seret) return;
+  G.seret = null;
+  gambarSunting();
+}));
+window.addEventListener('resize', () => gambarSunting());
+
+$('#sunt-putar90').addEventListener('click', () => {
+  G.rot90 = (G.rot90 + 1) % 4;
+  G.potong = potongAwal();
+  gambarSunting();
+});
+$('#sunt-lurus').addEventListener('input', ev => {
+  G.lurus = parseFloat(ev.target.value) || 0;
+  $('#sunt-lurus-angka').textContent = `${String(G.lurus).replace('.', ',')}°`;
+  if (G.potong) aturPotong(G.potong);
+  gambarSunting();
+});
+$('#sunt-batal').addEventListener('click', tutupPenyunting);
+$('#sunt-lewati').addEventListener('click', () => mulaiLangkah2());
+$('#sunt-lanjut').addEventListener('click', async () => {
+  const tombol = $('#sunt-lanjut');
+  if (tombol.disabled) return;
+  tombol.disabled = true;
+  try {
+    if (G.langkah === 1) await terapkanPerspektif();
+    else if (G.langkah === 2) await selesaiGaleri();
+  } finally { tombol.disabled = false; }
+});
+
+// --- Perspektif: 4 titik sudut ukiran -> persegi panjang lurus (homografi) ---
+function selesaikan(A, b) {                        // eliminasi Gauss (8 persamaan, 8 bilangan)
+  const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-10) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((r, i) => r[n] / r[i]);
+}
+function homografi(dari, ke) {                     // H: titik "dari" -> titik "ke"
+  const A = [], b = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = dari[i], [u, v] = ke[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+  }
+  const h = selesaikan(A, b);
+  return h ? [...h, 1] : null;
+}
+function segiEmpatSah(t) {                         // 4 titik harus membentuk segi empat cembung
+  const tanda = t.map((p, i) => {
+    const q = t[(i + 1) % 4], r = t[(i + 2) % 4];
+    return Math.sign((q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]));
+  });
+  return tanda.every(x => x > 0) || tanda.every(x => x < 0);
+}
+
+async function terapkanPerspektif() {
+  const t = G.titik;
+  const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let rw = (d(t[0], t[1]) + d(t[3], t[2])) / 2, rh = (d(t[0], t[3]) + d(t[1], t[2])) / 2;
+  if (!segiEmpatSah(t) || rw < 40 || rh < 40)
+    return pesan('Titik belum benar. Urutan: 1 kiri-atas, 2 kanan-atas, 3 kanan-bawah, 4 kiri-bawah.');
+  $('#sunt-petunjuk').textContent = 'Memproses…';
+  await new Promise(ok => setTimeout(ok, 30));
+
+  // Kanvas hasil: cukup besar untuk kotak 4:3 di sekeliling ukiran + ruang geser
+  let bingkaiL = Math.max(rw * 1.15, rh * 1.15 * RASIO);
+  let OW = bingkaiL * 1.1, OH = bingkaiL / RASIO * 1.1;
+  const sk = Math.min(1, 3200 / Math.max(OW, OH));
+  rw *= sk; rh *= sk; OW = Math.round(OW * sk); OH = Math.round(OH * sk); bingkaiL *= sk;
+  const x0 = (OW - rw) / 2, y0 = (OH - rh) / 2;
+  const H = homografi([[x0, y0], [x0 + rw, y0], [x0 + rw, y0 + rh], [x0, y0 + rh]], t);
+  if (!H) return pesan('Perspektif gagal dihitung. Atur ulang titik.');
+
+  const sw = G.asli.width, sh = G.asli.height;
+  const asal = G.asli.getContext('2d').getImageData(0, 0, sw, sh).data;
+  const hasil = document.createElement('canvas');
+  hasil.width = OW;
+  hasil.height = OH;
+  const xh = hasil.getContext('2d');
+  const gbr = xh.createImageData(OW, OH), o = gbr.data;
+  const lr = parseInt(LATAR.slice(1, 3), 16), lg = parseInt(LATAR.slice(3, 5), 16), lb = parseInt(LATAR.slice(5, 7), 16);
+  for (let y = 0; y < OH; y++) {
+    for (let x = 0; x < OW; x++) {
+      const k = 4 * (y * OW + x);
+      const den = H[6] * x + H[7] * y + 1;
+      const u = (H[0] * x + H[1] * y + H[2]) / den, v = (H[3] * x + H[4] * y + H[5]) / den;
+      if (u < 0 || v < 0 || u > sw - 1.001 || v > sh - 1.001) {
+        o[k] = lr; o[k + 1] = lg; o[k + 2] = lb; o[k + 3] = 255;
+        continue;
+      }
+      const ux = u | 0, vy = v | 0, fx = u - ux, fy = v - vy;    // bilinear
+      const a = 4 * (vy * sw + ux), b = a + 4, c = a + 4 * sw, e = c + 4;
+      for (let ch = 0; ch < 3; ch++) {
+        o[k + ch] = (asal[a + ch] * (1 - fx) + asal[b + ch] * fx) * (1 - fy) + (asal[c + ch] * (1 - fx) + asal[e + ch] * fx) * fy;
+      }
+      o[k + 3] = 255;
+    }
+  }
+  xh.putImageData(gbr, 0, 0);
+  G.sumber = hasil;
+  G.kecilSumber = salinanKecil(hasil);
+  G.perspektif = true;
+  G.rot90 = 0;
+  G.lurus = 0;
+  $('#sunt-lurus').value = 0;
+  $('#sunt-lurus-angka').textContent = '0°';
+  mulaiLangkah2(aturPotong({ cx: 0, cy: 0, w: bingkaiL }));   // ukiran langsung di tengah kotak
+}
+
+// --- Hasil akhir: 2400 × 1800 (4:3) -> layar periksa yang sama dengan foto kamera ---
+async function selesaiGaleri() {
+  const { a } = ukuranPutar();
+  const p = G.potong, kosong = adaKosong();
+  const c = document.createElement('canvas');
+  c.width = KELUAR_L;
+  c.height = KELUAR_T;
+  const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.fillStyle = LATAR;
+  x.fillRect(0, 0, KELUAR_L, KELUAR_T);
+  x.translate(KELUAR_L / 2, KELUAR_T / 2);
+  x.scale(KELUAR_L / p.w, KELUAR_L / p.w);
+  x.translate(-p.cx, -p.cy);
+  x.rotate(a);
+  x.drawImage(G.sumber, -G.sumber.width / 2, -G.sumber.height / 2);
+
+  const posisi = S.aktif._posisi || 'berdiri';
+  const t = sasaran(posisi, K.sudut);
+  const mutu = cekMutu(c);
+  const koreksi = [G.perspektif && 'perspektif 4 titik', G.rot90 && `putar ${G.rot90 * 90}°`,
+    G.lurus && `luruskan ${G.lurus}°`, 'potong 4:3', kosong && 'ada tepi warna polos'].filter(Boolean).join('; ');
+  const tf = G.file && G.file.lastModified ? new Date(G.file.lastModified) : null;
+  K.info = {
+    kode: S.aktif.kode, sudut: K.sudut, posisi,
+    elevasi: '', target_elevasi: t.elev, miring: '', putar: '', target_putar: t.putar ? setelan.samping : '',
+    alat_putar: '', sensor: 'galeri',
+    tajam: mutu.tajam, terang: mutu.terang, lebar: KELUAR_L, tinggi: KELUAR_T, waktu: jamSekarang(),
+    batas_miring: setelan.tolMiring, batas_putar: setelan.tolPutar,
+    sumber: 'galeri', koreksi,
+    waktu_file: tf ? `${tf.getFullYear()}-${dua(tf.getMonth() + 1)}-${dua(tf.getDate())} ${dua(tf.getHours())}:${dua(tf.getMinutes())}` : '',
+  };
+  K.blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.92));
+  K.thumb = await kecilkan(c, 320);
+  tutupPenyunting();
+
+  bebaskanURL('prat');
+  $('#prat-gambar').src = buatURL('prat', K.blob);
+  const cek = cekDasar(mutu);
+  cek.push(['awas', 'Foto GALERI (cadangan) — sudut tidak terukur']);
+  cek.push(['baik', `Dirapikan: ${koreksi}`]);
+  cek.push(['baik', `${KELUAR_L} × ${KELUAR_T} piksel (4:3)`]);
+  $('#prat-cek').innerHTML = cek.map(([k, s]) => `<li class="${k}">${esc(s)}</li>`).join('');
+  $('#pratinjau').hidden = false;
+}
+
+// ---------------------------------------------------------------------
 // 10. EKSPOR ZIP  (entri_motif.csv + laporan_foto.csv + foto_asli/*.jpg)
 // ---------------------------------------------------------------------
 const sel = v => {                             // 1 sel CSV
@@ -922,7 +1402,7 @@ async function buatBerkasEkspor() {
   });
   const kolomFoto = ['kode', 'sudut', 'posisi_ukiran', 'elevasi_derajat', 'target_elevasi', 'miring_derajat',
     'batas_miring', 'putar_derajat', 'target_putar', 'batas_putar', 'alat_putar', 'sensor', 'tajam', 'terang',
-    'lebar_px', 'tinggi_px', 'waktu'];
+    'lebar_px', 'tinggi_px', 'waktu', 'sumber', 'koreksi', 'waktu_file'];
   const barisFoto = [barisCSV(kolomFoto)];
   const berkas = [];
   const kunci = [...S.kunciFoto].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -934,7 +1414,8 @@ async function buatBerkasEkspor() {
     berkas.push({ nama: `foto_asli/${k}.jpg`, blob: f.blob });
     const i = f.info || {};
     barisFoto.push(barisCSV([kode, sudut, i.posisi, i.elevasi, i.target_elevasi, i.miring, i.batas_miring,
-      i.putar, i.target_putar, i.batas_putar, i.alat_putar, i.sensor, i.tajam, i.terang, i.lebar, i.tinggi, i.waktu]));
+      i.putar, i.target_putar, i.batas_putar, i.alat_putar, i.sensor, i.tajam, i.terang, i.lebar, i.tinggi, i.waktu,
+      i.sumber || 'kamera', i.koreksi, i.waktu_file]));
   }
   const bacaSaya = [
     'CARA MEMAKAI ZIP INI (di laptop, folder ISPO)',
@@ -942,6 +1423,7 @@ async function buatBerkasEkspor() {
     '2. Salin entri_motif.csv ke folder data/ (ganti file lama; baris CONTOH sudah tidak ada).',
     '3. Salin semua foto di foto_asli/ ke folder data/foto_asli/ (hapus dulu foto CONTOH M01-M03).',
     '4. Simpan laporan_foto.csv ke folder laporan/ (bukti protokol foto untuk laporan penelitian).',
+    '   Kolom sumber: kamera = sudut terukur sensor; galeri = foto cadangan, sudut TIDAK terukur (lihat kolom koreksi).',
     '5. Buka terminal di folder ISPO, jalankan:  python build.py',
     '',
     'PENTING: jangan buka lalu Save entri_motif.csv di Excel kalau tidak perlu',

@@ -222,6 +222,26 @@
       <button type="button" id="tombol-jepret" aria-label="Jepret"></button>
       <button type="button" id="tombol-abaikan">Abaikan sensor</button>
     </div>
+    <button type="button" id="tombol-galeri">🖼 Pakai foto galeri (cadangan)</button>
+    <input type="file" id="pilih-galeri" accept="image/*" hidden>
+  </div>
+
+  <!-- Penyunting foto galeri: 1 perspektif (boleh dilewati) -> 2 luruskan & potong 4:3 -->
+  <div id="penyunting" hidden>
+    <p id="sunt-judul"></p>
+    <p id="sunt-petunjuk"></p>
+    <div id="sunt-wadah"><canvas id="sunt-kanvas"></canvas></div>
+    <div id="sunt-alat" hidden>
+      <button type="button" id="sunt-putar90">↻ 90°</button>
+      <label for="sunt-lurus">Luruskan</label>
+      <input type="range" id="sunt-lurus" min="-15" max="15" step="0.5" value="0">
+      <span id="sunt-lurus-angka">0°</span>
+    </div>
+    <div class="baris">
+      <button type="button" id="sunt-batal">Batal</button>
+      <button type="button" id="sunt-lewati">Lewati</button>
+      <button type="button" class="utama" id="sunt-lanjut">Lanjut</button>
+    </div>
   </div>
 
   <div id="pratinjau" hidden>

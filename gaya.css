@@ -238,6 +238,27 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--kayu); }
 #prat-cek li.awas::before { content: "! "; color: var(--kuning); font-weight: 800; }
 #prat-cek li.awas { color: #ffe08a; }
 #pratinjau .baris button { flex: 1; min-height: 52px; }
+
+/* ---------- foto galeri (cadangan) ---------- */
+#tombol-galeri {
+  display: block; margin: 8px auto 0; min-height: 34px; padding: 4px 12px; font-size: 13px;
+  background: transparent; color: rgba(255,255,255,.8); border: 1px dashed rgba(255,255,255,.4);
+}
+#penyunting {
+  position: absolute; inset: 0; z-index: 2; background: #111; display: flex; flex-direction: column;
+  padding: 12px; padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+#sunt-judul { margin: 0; font-weight: 700; font-size: 16px; }
+#sunt-petunjuk { margin: 4px 0 8px; font-size: 13px; color: #ddd; }
+#sunt-wadah { flex: 1; min-height: 0; position: relative; }
+#sunt-kanvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#sunt-alat { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 14px; }
+#sunt-alat input { flex: 1; margin: 0; }
+#sunt-alat button { min-height: 40px; padding: 4px 10px; background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.35); }
+#sunt-lurus-angka { width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+#penyunting .baris { margin-top: 8px; flex-wrap: nowrap; }
+#penyunting .baris button { flex: 1; min-height: 50px; }
+#sunt-batal, #sunt-lewati { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.35); }
 #prat-ulang { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.35); }
 
 /* ---------- pesan singkat ---------- */
