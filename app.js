@@ -16,7 +16,7 @@
 // ---------------------------------------------------------------------
 // 1. KONSTANTA
 // ---------------------------------------------------------------------
-const VERSI = '1.2';
+const VERSI = '1.3';
 
 // Urutan kolom HARUS sama dengan data/entri_motif.csv (dibaca build.py)
 const KOLOM = ['contoh', 'kode', 'nama_lokal', 'nama_indonesia', 'ciri_visual', 'varian', 'teknik', 'alat',
@@ -264,6 +264,7 @@ $('#tombol-baru').addEventListener('click', async () => {
   Object.assign(e, {
     kode: kodeBerikut('M', S.entri.map(x => x.kode)),
     tampil_nama: 'tidak', tampil_bengkel: 'tidak', tampil_kontak: 'tidak', tampil_foto: 'tidak',
+    teknik: 'ukir',          // penelitian khusus UKIR (keputusan 18 Nov 2026); bidang 4 tetap butuh alat
     pewawancara: terakhir ? terakhir.pewawancara : '',
     tanggal_wawancara: hariIni(),
     _posisi: terakhir ? (terakhir._posisi || 'berdiri') : 'berdiri',
