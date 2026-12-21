@@ -82,6 +82,19 @@ button.kembali { border: 0; background: transparent; padding-left: 0; color: var
 }
 .kartu-ekspor h3 { margin: 0 0 4px; }
 .kartu-ekspor .baris { margin-top: 10px; }
+.kartu-ekspor + .kartu-ekspor { margin-top: 12px; }
+#impor-panel { border: 2px solid var(--kayu); }
+#impor-daftar { list-style: none; padding: 0; margin: 8px 0; font-size: 14px; }
+#impor-daftar li { padding: 6px 0; border-bottom: 1px solid var(--garis); display: flex; gap: 8px; align-items: baseline; }
+#impor-daftar li b { flex: none; }
+#impor-daftar li span { flex: 1; min-width: 0; }
+#impor-daftar li i { flex: none; font-style: normal; font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+#impor-daftar .baru i { background: #e3f3e4; color: var(--hijau); }
+#impor-daftar .sama i { background: #efe5d7; color: var(--kayu-tua); }
+#impor-daftar .beda i { background: #fff6d6; color: #7a5a00; }
+#impor-panel fieldset { margin: 8px 0; padding: 6px 12px 10px; }
+label.radio { display: flex; align-items: center; gap: 8px; color: var(--teks); min-height: 40px; margin: 0; }
+label.radio input { display: inline-block; width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; accent-color: var(--kayu); }
 .kaki { color: var(--redup); font-size: 12px; text-align: center; margin-top: 16px; }
 
 /* ---------- formulir ---------- */

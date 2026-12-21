@@ -35,6 +35,17 @@ Kamera di browser HP hanya mau menyala di alamat `https://`. GitHub Pages member
 
 Setelah dibuka sekali, aplikasi **tetap bisa dipakai tanpa internet** di bengkel.
 
+### Pindah HP, versi baru, atau data terhapus: Impor ZIP
+1. Simpan file ZIP hasil **Ekspor** sebelumnya di HP (misalnya di folder Download).
+2. Di layar daftar, tekan **📥 Impor ZIP** → pilih ZIP-nya.
+3. Pencatat menampilkan **daftar periksa** dulu:
+   - **baru**: belum ada di HP → dimasukkan;
+   - **sudah ada**: motif yang sama sudah ada → pilih *Biarkan yang di HP* (aman) atau *Ganti dengan isi ZIP*;
+   - **jadi Mxx**: nomornya sama tapi motifnya beda (misalnya ZIP dari HP lain) → diberi nomor baru, kode asalnya ditulis di Catatan.
+4. Tekan **📥 Impor**. Entri, foto, dan catatan sudut foto masuk lagi tanpa perlu mengetik ulang. Fotonya tidak dikompres ulang.
+
+Sebaiknya impor **ZIP terbaru dari HP yang sama** saja. ZIP dari HP lain membuat nomor motif berbeda dengan yang tercatat di laptop.
+
 ## C. Di bengkel
 
 1. **Lembar persetujuan (02) ditandatangani dulu.** Tanpa izin, entri tidak masuk aplikasi.

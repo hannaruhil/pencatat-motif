@@ -16,7 +16,7 @@
 // ---------------------------------------------------------------------
 // 1. KONSTANTA
 // ---------------------------------------------------------------------
-const VERSI = '1.4';
+const VERSI = '1.5';
 
 // Urutan kolom HARUS sama dengan data/entri_motif.csv (dibaca build.py)
 const KOLOM = ['contoh', 'kode', 'nama_lokal', 'nama_indonesia', 'ciri_visual', 'varian', 'teknik', 'alat',
@@ -1571,6 +1571,257 @@ async function ekspor(bagikan) {
 }
 $('#tombol-ekspor').addEventListener('click', () => ekspor(false));
 $('#tombol-bagikan').addEventListener('click', () => ekspor(true));
+
+// ---------------------------------------------------------------------
+// 10b. IMPOR ZIP LAMA  (kebalikan ekspor: ZIP -> entri + foto di HP ini)
+//      Aturan aman: data di HP TIDAK pernah ditimpa diam-diam.
+//      - kode belum ada di HP            -> "baru"  (dimasukkan)
+//      - kode ada & nama motif sama      -> "sama"  (pengguna pilih: lewati / ganti)
+//      - kode ada tapi nama motif beda   -> "beda"  (dimasukkan dengan kode baru + catatan kode asal)
+// ---------------------------------------------------------------------
+
+// Baca ZIP sepotong-sepotong (tidak memuat seluruh file ke memori HP)
+async function bacaZip(file) {
+  const ekor = new DataView(await file.slice(Math.max(0, file.size - 65557)).arrayBuffer());
+  let p = -1;
+  for (let i = ekor.byteLength - 22; i >= 0; i--) if (ekor.getUint32(i, true) === 0x06054b50) { p = i; break; }
+  if (p < 0) throw new Error('File ini bukan ZIP.');
+  const n = ekor.getUint16(p + 10, true), ukPusat = ekor.getUint32(p + 12, true), posPusat = ekor.getUint32(p + 16, true);
+  const pusat = new DataView(await file.slice(posPusat, posPusat + ukPusat).arrayBuffer());
+  const dek = new TextDecoder();
+  const daftar = [];
+  let q = 0;
+  for (let i = 0; i < n; i++) {
+    if (pusat.getUint32(q, true) !== 0x02014b50) throw new Error('ZIP rusak (daftar isi tidak terbaca).');
+    const pn = pusat.getUint16(q + 28, true), pe = pusat.getUint16(q + 30, true), pk = pusat.getUint16(q + 32, true);
+    daftar.push({
+      nama: dek.decode(new Uint8Array(pusat.buffer, pusat.byteOffset + q + 46, pn)),
+      metode: pusat.getUint16(q + 10, true), ukZ: pusat.getUint32(q + 20, true), posLokal: pusat.getUint32(q + 42, true),
+    });
+    q += 46 + pn + pe + pk;
+  }
+  async function ambil(e) {                 // -> Blob isi berkas
+    const h = new DataView(await file.slice(e.posLokal, e.posLokal + 30).arrayBuffer());
+    if (h.getUint32(0, true) !== 0x04034b50) throw new Error(`ZIP rusak di ${e.nama}`);
+    const mulai = e.posLokal + 30 + h.getUint16(26, true) + h.getUint16(28, true);
+    const data = file.slice(mulai, mulai + e.ukZ);
+    if (e.metode === 0) return new Blob([await data.arrayBuffer()]);          // ZIP dari Pencatat (tanpa kompresi)
+    if (e.metode === 8 && typeof DecompressionStream !== 'undefined')         // ZIP buatan Windows/HP (deflate)
+      return new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+    throw new Error(`Cara kompresi ${e.nama} tidak didukung.`);
+  }
+  return { daftar, ambil };
+}
+
+async function bacaTeksBlob(blob) {
+  const buf = await blob.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch (e) { return new TextDecoder('windows-1252').decode(buf); }       // CSV yang sempat disimpan Excel
+}
+
+// CSV -> [{kolom: nilai}]  (tanda kutip, koma/titik koma, baris baru di dalam sel)
+function uraiCSV(teks) {
+  teks = teks.replace(/^\ufeff/, '');
+  const ujung = teks.search(/\r?\n/);
+  const pertama = ujung < 0 ? teks : teks.slice(0, ujung);
+  const pemisah = (pertama.split(';').length > pertama.split(',').length) ? ';' : ',';
+  const semua = [];
+  let baris = [], sel = '', kutip = false;
+  for (let i = 0; i < teks.length; i++) {
+    const c = teks[i];
+    if (kutip) {
+      if (c === '"') { if (teks[i + 1] === '"') { sel += '"'; i++; } else kutip = false; } else sel += c;
+    } else if (c === '"') kutip = true;
+    else if (c === pemisah) { baris.push(sel); sel = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && teks[i + 1] === '\n') i++;
+      baris.push(sel); semua.push(baris); baris = []; sel = '';
+    } else sel += c;
+  }
+  if (sel !== '' || baris.length) { baris.push(sel); semua.push(baris); }
+  if (!semua.length) return [];
+  const judul = semua.shift().map(j => j.trim());
+  return semua.filter(b => b.some(x => x.trim()))
+    .map(b => Object.fromEntries(judul.map((j, i) => [j, b[i] == null ? '' : b[i]])));
+}
+
+const namaSama = (a, b) => isi(a).toLowerCase().replace(/\s+/g, ' ') === isi(b).toLowerCase().replace(/\s+/g, ' ');
+const namaBerkas = jalur => jalur.split('/').pop();
+const I = { r: null };                  // rencana impor yang sedang ditampilkan
+
+async function siapkanImpor(file) {
+  const zip = await bacaZip(file);
+  const cari = akhir => zip.daftar.find(e => namaBerkas(e.nama).toLowerCase() === akhir);
+  const eCsv = cari('entri_motif.csv');
+  if (!eCsv) throw new Error('Di ZIP ini tidak ada entri_motif.csv. Pilih ZIP hasil Ekspor Pencatat.');
+  const baris = uraiCSV(await bacaTeksBlob(await zip.ambil(eCsv)));
+  const eLap = cari('laporan_foto.csv');
+  const lap = eLap ? uraiCSV(await bacaTeksBlob(await zip.ambil(eLap))) : [];
+  const foto = {};
+  zip.daftar.forEach(e => {
+    const m = /^(M\d{2})_(depan|samping|detail)\.(jpe?g|png|webp)$/i.exec(namaBerkas(e.nama));
+    if (m) foto[`${m[1].toUpperCase()}_${m[2].toLowerCase()}`] = e;
+  });
+
+  await muatSemua();
+  const kodeZip = baris.map(b => isi(b.kode).toUpperCase()).filter(k => /^M\d{2}$/.test(k));
+  let maks = Math.max(0, ...S.entri.map(e => nomor(e.kode)), ...kodeZip.map(nomor));
+  const sudahDiZip = new Set();
+  const rencana = [];
+  for (const b of baris) {
+    const kode = isi(b.kode).toUpperCase();
+    if (!/^M\d{2}$/.test(kode)) continue;
+    const diKode = S.entri.find(e => e.kode === kode);
+    let diHP = null, status = 'baru', kodeBaru = kode;
+    if (diKode && namaSama(diKode.nama_lokal, b.nama_lokal)) { diHP = diKode; status = 'sama'; }
+    else {
+      // motif yang sama tapi nomornya beda (mis. ZIP HP lain yang dulu sudah diimpor dengan nomor baru)
+      const kembar = isi(b.nama_lokal) && S.entri.find(e => e.kode !== kode && namaSama(e.nama_lokal, b.nama_lokal)
+        && namaSama(e.perajin_nama, b.perajin_nama) && namaSama(e.tanggal_wawancara, b.tanggal_wawancara));
+      if (kembar) { diHP = kembar; status = 'sama'; kodeBaru = kembar.kode; }
+      else if (diKode || sudahDiZip.has(kode)) { diHP = diKode; status = 'beda'; kodeBaru = 'M' + dua(++maks); }
+    }
+    sudahDiZip.add(kode);
+    rencana.push({ b, kode, kodeBaru, status, diHP, sudut: SUDUT.filter(s => foto[`${kode}_${s}`]) });
+  }
+  if (!rencana.length) throw new Error('Tidak ada entri di ZIP ini.');
+  if (maks > 99) throw new Error('Nomor motif akan melewati M99. Hapus dulu entri yang tidak perlu.');
+  return { file, zip, foto, lap, rencana };
+}
+
+function tampilRencanaImpor(r) {
+  const n = { baru: 0, sama: 0, beda: 0 };
+  r.rencana.forEach(x => { n[x.status]++; });
+  const jFoto = r.rencana.reduce((s, x) => s + x.sudut.length, 0);
+  $('#impor-ringkas').innerHTML = `<b>${esc(r.file.name)}</b>: ${r.rencana.length} entri, ${jFoto} foto.<br>` +
+    `${n.baru} baru · ${n.sama} sudah ada di HP · ${n.beda} nomornya bentrok (diberi nomor baru)`;
+  $('#impor-daftar').innerHTML = r.rencana.map(x => {
+    const ket = x.status === 'baru' ? 'baru'
+      : x.status === 'sama' ? (x.kodeBaru === x.kode ? 'sudah ada' : `sudah ada = ${x.kodeBaru}`)
+        : `jadi ${x.kodeBaru}`;
+    const judul = x.status === 'beda' && x.diHP
+      ? `${esc(x.b.nama_lokal) || '(tanpa nama)'} <small>— di HP, ${esc(x.kode)} = ${esc(x.diHP.nama_lokal) || '(tanpa nama)'}</small>`
+      : (esc(x.b.nama_lokal) || '(tanpa nama)');
+    return `<li class="${x.status}"><b>${esc(x.kode)}</b><span>${judul} · foto ${x.sudut.length}/3</span><i>${ket}</i></li>`;
+  }).join('');
+  $('#impor-pilihan-sama').hidden = n.sama === 0;
+  $('input[name="impor-sama"][value="lewati"]').checked = true;      // selalu mulai dari pilihan aman
+  $('#impor-proses').textContent = n.beda
+    ? 'Nomor yang bentrok diberi nomor baru, dan kode asalnya ditulis di Catatan entri itu. Saat dimasukkan ke laptop, periksa nomornya.'
+    : '';
+  $('#impor-mulai').disabled = false;
+  $('#impor-panel').hidden = false;
+  $('#impor-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function infoDariLaporan(lap, kodeAsal, kodeBaru, sudut) {
+  const l = lap.find(x => isi(x.kode).toUpperCase() === kodeAsal && isi(x.sudut).toLowerCase() === sudut);
+  if (!l) return { kode: kodeBaru, sudut, sumber: 'tidak tercatat', koreksi: 'diimpor dari ZIP tanpa laporan_foto', waktu: jamSekarang() };
+  return {
+    kode: kodeBaru, sudut, posisi: l.posisi_ukiran, elevasi: l.elevasi_derajat, target_elevasi: l.target_elevasi,
+    miring: l.miring_derajat, batas_miring: l.batas_miring, putar: l.putar_derajat, target_putar: l.target_putar,
+    batas_putar: l.batas_putar, alat_putar: l.alat_putar, sensor: l.sensor, tajam: l.tajam, terang: l.terang,
+    lebar: l.lebar_px, tinggi: l.tinggi_px, waktu: l.waktu, sumber: l.sumber || 'kamera', koreksi: l.koreksi,
+    waktu_file: l.waktu_file, pemotret: l.pemotret || '',
+  };
+}
+
+async function fotoUntukHP(blob, nama) {       // -> { blob JPEG, thumb }
+  let gb = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  let hasil = /\.jpe?g$/i.test(nama) ? new Blob([blob], { type: 'image/jpeg' }) : null;
+  if (!hasil) {                                  // PNG/WebP -> JPEG supaya ekspor tetap .jpg
+    const c = document.createElement('canvas');
+    c.width = gb.width; c.height = gb.height;
+    c.getContext('2d').drawImage(gb, 0, 0);
+    hasil = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.92));
+  }
+  const thumb = await kecilkan(gb, 320);
+  if (gb.close) gb.close();
+  gb = null;
+  return { blob: hasil, thumb };
+}
+
+async function jalankanImpor(r, gantiSama) {
+  let nEntri = 0, nFoto = 0, dilewati = 0, urut = 0;
+  const proses = $('#impor-proses');
+  for (const x of r.rencana) {
+    if (x.status === 'sama' && !gantiSama) { dilewati++; continue; }
+    proses.textContent = `Memasukkan ${x.kodeBaru} (${nEntri + dilewati + 1}/${r.rencana.length})…`;
+    const e = {};
+    KOLOM.forEach(k => { e[k] = isi(x.b[k]); });
+    e.contoh = '';
+    e.kode = x.kodeBaru;
+    e.kode_izin = e.kode_izin.toUpperCase();
+    ['tampil_nama', 'tampil_bengkel', 'tampil_kontak', 'tampil_foto'].forEach(k => {
+      e[k] = ['ya', 'y', '1', 'boleh'].includes(e[k].toLowerCase()) ? 'ya' : 'tidak';
+    });
+    if (x.kodeBaru !== x.kode && !e.catatan.includes('[impor: kode asal'))
+      e.catatan = `${e.catatan ? e.catatan + ' ' : ''}[impor: kode asal ${x.kode}, ${r.file.name}]`;
+    const lapDepan = r.lap.find(l => isi(l.kode).toUpperCase() === x.kode && isi(l.sudut).toLowerCase() === 'depan');
+    const lama = x.status === 'sama' ? x.diHP : null;
+    e._posisi = (lama && lama._posisi) || (lapDepan && ['berdiri', 'rebah'].includes(lapDepan.posisi_ukiran) ? lapDepan.posisi_ukiran : 'berdiri');
+    if (lama && lama._arahDepan) e._arahDepan = lama._arahDepan;
+    e._dibuat = lama ? lama._dibuat : Date.now() + urut++;
+    e._diubah = Date.now();
+    e._impor = r.file.name;
+    await simpanEntri(e);
+    for (const s of x.sudut) {                   // foto dibaca 1 per 1 supaya memori HP cukup
+      const nama = r.foto[`${x.kode}_${s}`].nama;
+      const f = await fotoUntukHP(await r.zip.ambil(r.foto[`${x.kode}_${s}`]), nama);
+      await simpanFoto(e.kode, s, { blob: f.blob, thumb: f.thumb, info: infoDariLaporan(r.lap, x.kode, e.kode, s) });
+      nFoto++;
+    }
+    nEntri++;
+  }
+  return { nEntri, nFoto, dilewati };
+}
+
+$('#tombol-impor').addEventListener('click', () => {
+  $('#pilih-zip').value = '';
+  $('#pilih-zip').click();
+});
+$('#pilih-zip').addEventListener('change', async ev => {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const tombol = $('#tombol-impor');
+  tombol.disabled = true;
+  tombol.textContent = 'Membaca ZIP…';
+  try {
+    I.r = await siapkanImpor(file);
+    tampilRencanaImpor(I.r);
+  } catch (err) {
+    I.r = null;
+    pesan(`Impor gagal: ${err.message}`, 6000);
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = '📥 Impor ZIP';
+  }
+});
+$('#impor-batal').addEventListener('click', () => {
+  I.r = null;
+  $('#impor-panel').hidden = true;
+});
+$('#impor-mulai').addEventListener('click', async () => {
+  if (!I.r) return;
+  const tombol = $('#impor-mulai');
+  tombol.disabled = true;
+  $('#impor-batal').disabled = true;
+  const ganti = ($('input[name="impor-sama"]:checked') || {}).value === 'ganti';
+  try {
+    const h = await jalankanImpor(I.r, ganti);
+    tandaiUbah();
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* */ }
+    $('#impor-panel').hidden = true;
+    I.r = null;
+    pesan(`Impor selesai: ${h.nEntri} entri, ${h.nFoto} foto` + (h.dilewati ? `, ${h.dilewati} dilewati` : ''), 5000);
+    await tampilDaftar();
+  } catch (err) {
+    $('#impor-proses').textContent = `Impor berhenti: ${err.message}. Entri yang sudah masuk tetap tersimpan.`;
+    tombol.disabled = false;
+  } finally {
+    $('#impor-batal').disabled = false;
+  }
+});
 
 // ---------------------------------------------------------------------
 // 11. SETELAN

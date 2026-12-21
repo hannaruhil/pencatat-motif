@@ -43,6 +43,32 @@
       <button type="button" id="tombol-bagikan" hidden>↗ Bagikan</button>
     </div>
   </div>
+
+  <div class="kartu-ekspor">
+    <h3>Ambil data dari ZIP lama</h3>
+    <p class="bantu">Pindah HP, versi baru, atau data sempat terhapus? Pilih file ZIP hasil <b>Ekspor</b> sebelumnya.
+      Entri dan fotonya dimasukkan lagi, jadi tidak perlu mengetik ulang. Data yang sudah ada di HP ini tidak ditimpa tanpa izinmu.</p>
+    <div class="baris">
+      <button type="button" id="tombol-impor">📥 Impor ZIP</button>
+    </div>
+    <input type="file" id="pilih-zip" accept=".zip,application/zip,application/x-zip-compressed,application/octet-stream" hidden>
+  </div>
+
+  <div id="impor-panel" class="kartu-ekspor" hidden>
+    <h3>Periksa dulu sebelum impor</h3>
+    <p id="impor-ringkas" class="bantu"></p>
+    <ul id="impor-daftar"></ul>
+    <fieldset id="impor-pilihan-sama" hidden>
+      <legend>Motif yang sudah ada di HP ini</legend>
+      <label class="radio"><input type="radio" name="impor-sama" value="lewati" checked> Biarkan yang di HP (lewati)</label>
+      <label class="radio"><input type="radio" name="impor-sama" value="ganti"> Ganti dengan isi ZIP</label>
+    </fieldset>
+    <p id="impor-proses" class="bantu"></p>
+    <div class="baris akhir">
+      <button type="button" id="impor-batal">Batal</button>
+      <button type="button" class="utama" id="impor-mulai">📥 Impor</button>
+    </div>
+  </div>
   <p class="kaki" id="info-penyimpanan"></p>
 </section>
 
