@@ -129,17 +129,29 @@
     <fieldset>
       <legend><span>8</span>Foto tiga sudut &amp; lisensi</legend>
       <div class="slot-foto">
-        <button type="button" class="slot" data-sudut="depan"><span class="gbr"></span><b>Depan</b></button>
-        <button type="button" class="slot" data-sudut="samping"><span class="gbr"></span><b>Samping</b></button>
-        <button type="button" class="slot" data-sudut="detail"><span class="gbr"></span><b>Detail</b></button>
+        <div class="slot" data-sudut="depan">
+          <button type="button" class="slot-kamera"><span class="gbr"></span><b>Depan</b></button>
+          <button type="button" class="slot-unggah">🖼 Unggah</button>
+        </div>
+        <div class="slot" data-sudut="samping">
+          <button type="button" class="slot-kamera"><span class="gbr"></span><b>Samping</b></button>
+          <button type="button" class="slot-unggah">🖼 Unggah</button>
+        </div>
+        <div class="slot" data-sudut="detail">
+          <button type="button" class="slot-kamera"><span class="gbr"></span><b>Detail</b></button>
+          <button type="button" class="slot-unggah">🖼 Unggah</button>
+        </div>
       </div>
       <button type="button" class="utama" id="tombol-kamera">📷 Buka kamera pemandu</button>
+      <p class="bantu">Foto kiriman perajin atau dari galeri HP: tekan <b>🖼 Unggah</b> di bawah sudut yang sesuai.
+        Minta perajin mengirim lewat WhatsApp sebagai <b>Dokumen</b>, supaya foto tidak dikecilkan.</p>
       <label>Lisensi foto (dari lembar persetujuan)
         <select name="lisensi">
           <option value="">— pilih —</option>
           <option>Terbatas</option>
           <option>CC BY-NC 4.0</option>
         </select></label>
+      <p class="bantu">Foto yang dipotret perajin: hak ciptanya milik perajin. Lisensinya tetap mengikuti pilihan perajin di lembar persetujuan.</p>
     </fieldset>
 
     <fieldset>
@@ -187,6 +199,14 @@
   <video id="video" playsinline muted autoplay></video>
   <div id="bingkai"><div class="grid"></div><div class="kotak"></div></div>
 
+  <!-- Mode unggah (dari tombol 🖼 Unggah di kartu entri): tanpa kamera, hanya pilih foto -->
+  <div id="unggah-kosong">
+    <p id="unggah-judul">Foto DEPAN</p>
+    <p class="kecil-putih">Pilih foto dari galeri HP, misalnya kiriman perajin.<br>Sudut pengambilannya tidak bisa diukur.</p>
+    <button type="button" class="utama" id="unggah-pilih">🖼 Pilih foto</button>
+    <button type="button" id="unggah-kembali" data-kembali>‹ Kembali ke kartu</button>
+  </div>
+
   <div id="kam-atas">
     <div class="baris">
       <button type="button" class="ikon" data-kembali aria-label="Tutup">✕</button>
@@ -223,7 +243,7 @@
       <button type="button" id="tombol-jepret" aria-label="Jepret"></button>
       <button type="button" id="tombol-abaikan">Abaikan sensor</button>
     </div>
-    <button type="button" id="tombol-galeri">🖼 Pakai foto galeri (cadangan)</button>
+    <button type="button" id="tombol-galeri">🖼 Pakai foto dari galeri</button>
     <input type="file" id="pilih-galeri" accept="image/*" hidden>
   </div>
 
@@ -248,6 +268,12 @@
   <div id="pratinjau" hidden>
     <img id="prat-gambar" alt="Hasil foto">
     <ul id="prat-cek"></ul>
+    <label id="prat-pemotret-baris" hidden>Foto ini dipotret oleh
+      <select id="prat-pemotret">
+        <option value="perajin">perajin</option>
+        <option value="peneliti">peneliti</option>
+        <option value="lainnya">orang lain</option>
+      </select></label>
     <div class="baris">
       <button type="button" id="prat-ulang">↺ Ulangi</button>
       <button type="button" class="utama" id="prat-simpan">✓ Simpan foto</button>

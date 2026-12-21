@@ -2,7 +2,7 @@
    Cara kerja: ambil dari simpanan dulu (cepat & offline), lalu diam-diam perbarui dari internet
    kalau ada sinyal. Versi baru terpakai saat aplikasi dibuka berikutnya.
    Naikkan VERSI setiap kali file aplikasi diubah. */
-const VERSI = 'pencatat-v1.3';
+const VERSI = 'pencatat-v1.4';
 const BERKAS = ['./', './index.html', './app.js', './gaya.css', './manifest.webmanifest',
   './ikon-192.png', './ikon-512.png'];
 

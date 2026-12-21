@@ -3,8 +3,8 @@
 Alat lapangan untuk peneliti. Dengan **1 HP Android** di bengkel perajin:
 
 1. isi **kartu entri** (10 bidang wajib) → nilai **SKD** langsung terlihat;
-2. ambil **foto 3 sudut** (depan, samping, detail) dengan **pemandu sudut**;
-3. **ekspor 1 file ZIP** berisi `entri_motif.csv` + `foto_asli/M01_depan.jpg` … → siap untuk `python build.py`.
+2. ambil **foto 3 sudut** (depan, samping, detail) dengan **pemandu sudut**, atau **unggah** foto kiriman perajin dari galeri;
+3. **ekspor 1 file ZIP** berisi `entri_motif.csv` + `foto_asli/M01_depan.jpg` … → dimasukkan ke laptop proyek dengan skrip.
 
 Data **hanya tersimpan di HP**. Tidak ada yang dikirim ke internet. Halaman ini tidak berisi data perajin.
 
@@ -48,20 +48,27 @@ Setelah dibuka sekali, aplikasi **tetap bisa dipakai tanpa internet** di bengkel
    - **SAMPING**: geser tripod melingkar sampai **jarum masuk zona hijau (45°)**. Kamera tetap menghadap ukiran.
    - **DETAIL**: dekatkan, isi **kotak kuning** dengan bagian khas motif.
    - Setelah jepret, periksa peringatan **BURAM / GELAP / TERANG** → **Simpan** atau **Ulangi**.
-5. **Ekspor ZIP** sebelum pulang dari tiap bengkel (sebagai cadangan).
+5. **Foto kiriman perajin** (atau foto yang sudah ada di galeri HP):
+   - Di bidang 8, tekan **🖼 Unggah** di bawah sudutnya (Depan / Samping / Detail) → pilih foto.
+   - Rapikan: perspektif (boleh **Lewati**), luruskan, potong 4:3 → **Selesai**.
+   - Pilih **dipotret oleh** (perajin / peneliti / orang lain) → **Simpan foto**.
+   - Minta perajin mengirim lewat WhatsApp sebagai **Dokumen**, supaya foto tidak dikecilkan.
+   - Sudutnya tidak bisa diukur, jadi foto ini ditandai `galeri` di `laporan_foto.csv`.
+6. **Ekspor ZIP** sebelum pulang dari tiap bengkel (sebagai cadangan).
 
 Tombol jepret hanya aktif kalau HP lurus dan diam. Kalau sensor bermasalah, tekan **Abaikan sensor**. Kejadian ini tercatat di `laporan_foto.csv`.
 
 ## D. Di laptop
 
-1. Pindahkan ZIP dari HP (kabel USB, Google Drive, atau tombol **Bagikan**).
-2. Ekstrak ZIP, lalu:
-   - `entri_motif.csv` → salin ke folder `data/` (ganti file lama);
-   - isi `foto_asli/` → salin ke `data/foto_asli/`;
-   - `laporan_foto.csv` → simpan di `laporan/`.
-3. Di folder ISPO: `python build.py`
+> **Jangan salin manual menimpa file** di folder data laptop: nomor motif di HP bisa berbeda dengan di laptop.
 
-HP adalah **sumber utama data**. Kalau ada yang perlu diperbaiki, perbaiki di HP lalu ekspor ulang. ZIP selalu berisi **semua** entri.
+1. Pindahkan ZIP dari HP ke folder **Downloads** laptop (kabel USB atau tombol **Bagikan**; jangan lewat penyimpanan online).
+2. Di folder proyek:
+   - `python masukkan_zip_pencatat.py --coba` → lihat dulu apa yang akan berubah;
+   - `python masukkan_zip_pencatat.py` → memasukkan (nomor HP diterjemahkan otomatis, ada cadangan).
+3. Petunjuk lengkap ada di laptop proyek: `data/PETUNJUK_ZIP_PENCATAT.md`.
+
+HP adalah **sumber utama data**. Kalau ada yang perlu diperbaiki, perbaiki di HP lalu ekspor ulang. ZIP selalu berisi **semua** entri dari HP itu.
 Sebaiknya jangan buka lalu *Save* CSV di Excel, karena angka 0 di depan nomor HP bisa hilang.
 
 ## Catatan teknis (bekal tanya-jawab juri)
@@ -70,4 +77,5 @@ Sebaiknya jangan buka lalu *Save* CSV di Excel, karena angka 0 di depan nomor HP
 - **Sudut samping 45°**: giroskop mencatat arah kamera saat foto depan. Saat foto samping, selisih arahnya diukur. Batas ±5°. HP baru dicek "diam" setelah tombol jepret ditekan (sesudah timer), jadi tidak perlu menunggu sebelum menekan.
 - **Mutu foto**: kecerahan rata-rata, dan ketajaman dihitung dari variasi tepi (Laplacian).
 - **`laporan_foto.csv`**: sudut terukur untuk setiap foto. Ini bukti bahwa protokol foto diterapkan sama untuk semua motif.
+  Kolom `sumber` (kamera / galeri) dan `pemotret` (peneliti / perajin / lainnya) memisahkan foto terukur dari foto kiriman.
 - **SKD di HP** memakai aturan yang sama dengan `build.py`. Sudah diuji: hasil keduanya sama.

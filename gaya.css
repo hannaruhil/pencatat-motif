@@ -133,7 +133,9 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--kayu); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 
 .slot-foto { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 10px; }
-.slot { padding: 6px; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.slot { display: flex; flex-direction: column; gap: 6px; }
+.slot-kamera { padding: 6px; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.slot-unggah { min-height: 40px; padding: 4px; font-size: 13px; }
 .slot .gbr {
   aspect-ratio: 3/4; border-radius: 8px; background: #efe5d7 center/cover no-repeat;
   display: grid; place-items: center; color: var(--redup); font-size: 24px;
@@ -238,6 +240,21 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--kayu); }
 #prat-cek li.awas::before { content: "! "; color: var(--kuning); font-weight: 800; }
 #prat-cek li.awas { color: #ffe08a; }
 #pratinjau .baris button { flex: 1; min-height: 52px; }
+#prat-pemotret-baris { color: #ddd; margin: 0 0 10px; }
+
+/* ---------- mode unggah: tanpa kamera ---------- */
+#unggah-kosong { display: none; }
+#layar-kamera.mode-unggah #unggah-kosong {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 24px; text-align: center; background: #111;
+}
+#unggah-judul { margin: 0; font-size: 20px; font-weight: 700; }
+.kecil-putih { margin: 0; font-size: 14px; color: #ccc; }
+#unggah-pilih { min-width: 220px; min-height: 52px; font-size: 17px; }
+#unggah-kembali { min-width: 220px; background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.35); }
+#layar-kamera.mode-unggah #video, #layar-kamera.mode-unggah #bingkai, #layar-kamera.mode-unggah #waterpass,
+#layar-kamera.mode-unggah #putaran, #layar-kamera.mode-unggah #kam-bawah, #layar-kamera.mode-unggah #hitung-mundur,
+#layar-kamera.mode-unggah #kam-posisi, #layar-kamera.mode-unggah #kam-petunjuk { display: none !important; }
 
 /* ---------- foto galeri (cadangan) ---------- */
 #tombol-galeri {

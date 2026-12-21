@@ -16,7 +16,7 @@
 // ---------------------------------------------------------------------
 // 1. KONSTANTA
 // ---------------------------------------------------------------------
-const VERSI = '1.3';
+const VERSI = '1.4';
 
 // Urutan kolom HARUS sama dengan data/entri_motif.csv (dibaca build.py)
 const KOLOM = ['contoh', 'kode', 'nama_lokal', 'nama_indonesia', 'ciri_visual', 'varian', 'teknik', 'alat',
@@ -446,7 +446,8 @@ async function tampilSlotFoto() {
     }
   }
 }
-$$('.slot', form).forEach(t => t.addEventListener('click', () => bukaKamera(t.dataset.sudut)));
+$$('.slot-kamera', form).forEach(t => t.addEventListener('click', () => bukaKamera(t.closest('.slot').dataset.sudut)));
+$$('.slot-unggah', form).forEach(t => t.addEventListener('click', () => mulaiUnggah(t.closest('.slot').dataset.sudut)));
 $('#tombol-kamera').addEventListener('click', () => {
   bukaKamera(SUDUT.find(s => !S.kunciFoto.has(`${S.aktif.kode}_${s}`)) || 'depan');
 });
@@ -577,6 +578,7 @@ async function bukaKamera(sudut) {
   S.aktif = bacaForm();
   history.pushState({ layar: 'kamera', kode: S.aktif.kode }, '');
   tampilLayar('kamera');
+  aturModeUnggah(false);
   $('#kam-posisi').value = S.aktif._posisi || 'berdiri';
   $('#kam-timer').checked = !!setelan.timer;
   pilihSudut(sudut);
@@ -621,7 +623,31 @@ function hentikanKamera() {
   $('#pratinjau').hidden = true;
   bebaskanURL('prat');
   tutupPenyunting();
+  aturModeUnggah(false);
 }
+
+// Mode unggah: layar kamera tanpa kamera, hanya untuk memilih foto dari galeri (mis. kiriman perajin)
+function aturModeUnggah(aktif) {
+  K.modeUnggah = aktif;
+  $('#layar-kamera').classList.toggle('mode-unggah', aktif);
+}
+function pilihFotoGaleri() {
+  $('#pilih-galeri').value = '';
+  $('#pilih-galeri').click();
+}
+function mulaiUnggah(sudut) {          // dari tombol 🖼 Unggah di kartu entri
+  G.unggahSudut = sudut;
+  pilihFotoGaleri();                   // harus langsung (masih dalam ketukan jari), baru pindah layar sesudah foto dipilih
+}
+async function masukModeUnggah(sudut) {
+  await simpanSekarang();
+  S.aktif = bacaForm();
+  history.pushState({ layar: 'kamera', kode: S.aktif.kode }, '');
+  tampilLayar('kamera');
+  aturModeUnggah(true);
+  pilihSudut(sudut);
+}
+$('#unggah-pilih').addEventListener('click', () => { G.unggahSudut = null; pilihFotoGaleri(); });
 
 async function kunciLayarNyala() {      // layar tidak mati selama memotret
   try { if (navigator.wakeLock) K.kunciLayar = await navigator.wakeLock.request('screen'); } catch (e) { /* */ }
@@ -641,6 +667,7 @@ function pilihSudut(sudut) {
     b.classList.toggle('ada', S.kunciFoto.has(`${S.aktif.kode}_${b.dataset.tab}`));
   });
   $('#kam-judul').textContent = `${S.aktif.kode} · ${NAMA_SUDUT[sudut]}`;
+  $('#unggah-judul').textContent = `Foto ${NAMA_SUDUT[sudut]}`;
   $('#bingkai').classList.toggle('detail', sudut === 'detail');
   const posisi = S.aktif._posisi || 'berdiri';
   $('#kam-petunjuk').textContent = PETUNJUK[posisi][sudut];
@@ -835,6 +862,7 @@ async function jepret() {
   else cek.push(['awas', 'Tanpa sensor — sudut tidak tercatat']);
   cek.push(['baik', `${w} × ${h} piksel`]);
   $('#prat-cek').innerHTML = cek.map(([k, s]) => `<li class="${k}">${esc(s)}</li>`).join('');
+  $('#prat-pemotret-baris').hidden = true;
   $('#pratinjau').hidden = false;
 }
 
@@ -887,10 +915,15 @@ $('#prat-ulang').addEventListener('click', () => {
   $('#pratinjau').hidden = true;
   K.blob = K.thumb = K.info = null;
   bebaskanURL('prat');
+  if (K.modeUnggah) { G.unggahSudut = null; pilihFotoGaleri(); }
 });
 $('#prat-simpan').addEventListener('click', async () => {
   if (!K.blob || !K.info) return;
   const kode = S.aktif.kode, sudut = K.sudut;
+  if (K.info.sumber === 'galeri') {
+    K.info.pemotret = $('#prat-pemotret').value;
+    try { localStorage.setItem('pencatat.pemotret', K.info.pemotret); } catch (e) { /* */ }
+  }
   await simpanFoto(kode, sudut, { blob: K.blob, thumb: K.thumb, info: K.info });
   S.kunciFoto.add(`${kode}_${sudut}`);
   if (sudut === 'depan' && K.info.sensor === 'ya') {
@@ -902,6 +935,11 @@ $('#prat-simpan').addEventListener('click', async () => {
   $('#pratinjau').hidden = true;
   K.blob = K.thumb = K.info = null;
   bebaskanURL('prat');
+  if (K.modeUnggah) {                  // dari tombol 🖼 Unggah: kembali ke kartu entri
+    pesan(`Foto ${NAMA_SUDUT[sudut]} tersimpan ✓`);
+    history.back();
+    return;
+  }
   const berikut = SUDUT.find(s => !S.kunciFoto.has(`${kode}_${s}`));
   if (berikut) {
     pilihSudut(berikut);
@@ -913,7 +951,7 @@ $('#prat-simpan').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------------
-// 9b. FOTO DARI GALERI (CADANGAN)
+// 9b. FOTO DARI GALERI (kiriman perajin, atau cadangan bila kamera bermasalah)
 //     Sudut pengambilan TIDAK bisa diubah sesudah foto jadi. Yang bisa dibuat seragam:
 //     perspektif 4 titik (depan/detail, ukiran datar), luruskan, potong 4:3 dengan ukiran
 //     di tengah, ukuran sama. Selalu ditandai sumber=galeri di laporan_foto.csv.
@@ -927,18 +965,17 @@ const kanvasS = $('#sunt-kanvas');
 
 $('#tombol-galeri').addEventListener('click', () => {
   if (!S.aktif || !$('#pratinjau').hidden) return;
-  const ok = confirm('Foto galeri hanya CADANGAN.\n\n' +
-    'Sudut pengambilannya tidak bisa diukur, dan foto akan ditandai "galeri" di laporan_foto.csv.' +
-    (K.sudut === 'samping' ? '\nFoto SAMPING dari galeri tidak dijamin 45°.' : '') +
-    '\nUtamakan memotret dengan kamera Pencatat.\n\nLanjut pilih foto?');
-  if (!ok) return;
-  $('#pilih-galeri').value = '';
-  $('#pilih-galeri').click();
+  G.unggahSudut = null;
+  pilihFotoGaleri();                   // sudut tidak terukur -> ditandai "galeri" di laporan_foto.csv
 });
 
 $('#pilih-galeri').addEventListener('change', async ev => {
   const file = ev.target.files && ev.target.files[0];
-  if (!file || S.layar !== 'kamera') return;
+  const dariKartu = G.unggahSudut;
+  G.unggahSudut = null;
+  if (!file) return;
+  if (dariKartu && S.layar === 'form') await masukModeUnggah(dariKartu);
+  if (S.layar !== 'kamera') return;
   batalHitung();
   try { G.asli = await bacaGambar(file); }
   catch (e) { return pesan('Foto tidak bisa dibuka. Coba foto lain (JPG/PNG).'); }
@@ -1378,10 +1415,14 @@ async function selesaiGaleri() {
   bebaskanURL('prat');
   $('#prat-gambar').src = buatURL('prat', K.blob);
   const cek = cekDasar(mutu);
-  cek.push(['awas', 'Foto GALERI (cadangan) — sudut tidak terukur']);
+  cek.push(['awas', 'Foto dari galeri — sudut tidak terukur']);
   cek.push(['baik', `Dirapikan: ${koreksi}`]);
   cek.push(['baik', `${KELUAR_L} × ${KELUAR_T} piksel (4:3)`]);
   $('#prat-cek').innerHTML = cek.map(([k, s]) => `<li class="${k}">${esc(s)}</li>`).join('');
+  let pemotret = 'perajin';
+  try { pemotret = localStorage.getItem('pencatat.pemotret') || 'perajin'; } catch (e) { /* */ }
+  $('#prat-pemotret').value = pemotret;
+  $('#prat-pemotret-baris').hidden = false;
   $('#pratinjau').hidden = false;
 }
 
@@ -1403,7 +1444,7 @@ async function buatBerkasEkspor() {
   });
   const kolomFoto = ['kode', 'sudut', 'posisi_ukiran', 'elevasi_derajat', 'target_elevasi', 'miring_derajat',
     'batas_miring', 'putar_derajat', 'target_putar', 'batas_putar', 'alat_putar', 'sensor', 'tajam', 'terang',
-    'lebar_px', 'tinggi_px', 'waktu', 'sumber', 'koreksi', 'waktu_file'];
+    'lebar_px', 'tinggi_px', 'waktu', 'sumber', 'koreksi', 'waktu_file', 'pemotret'];
   const barisFoto = [barisCSV(kolomFoto)];
   const berkas = [];
   const kunci = [...S.kunciFoto].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -1416,16 +1457,19 @@ async function buatBerkasEkspor() {
     const i = f.info || {};
     barisFoto.push(barisCSV([kode, sudut, i.posisi, i.elevasi, i.target_elevasi, i.miring, i.batas_miring,
       i.putar, i.target_putar, i.batas_putar, i.alat_putar, i.sensor, i.tajam, i.terang, i.lebar, i.tinggi, i.waktu,
-      i.sumber || 'kamera', i.koreksi, i.waktu_file]));
+      i.sumber || 'kamera', i.koreksi, i.waktu_file,
+      i.pemotret || (i.sumber === 'galeri' ? '' : 'peneliti')]));
   }
   const bacaSaya = [
-    'CARA MEMAKAI ZIP INI (di laptop, folder ISPO)',
-    '1. Ekstrak ZIP ini.',
-    '2. Salin entri_motif.csv ke folder data/ (ganti file lama; baris CONTOH sudah tidak ada).',
-    '3. Salin semua foto di foto_asli/ ke folder data/foto_asli/ (hapus dulu foto CONTOH M01-M03).',
-    '4. Simpan laporan_foto.csv ke folder laporan/ (bukti protokol foto untuk laporan penelitian).',
-    '   Kolom sumber: kamera = sudut terukur sensor; galeri = foto cadangan, sudut TIDAK terukur (lihat kolom koreksi).',
-    '5. Buka terminal di folder ISPO, jalankan:  python build.py',
+    'CARA MEMAKAI ZIP INI (di laptop proyek)',
+    'JANGAN salin menimpa file di folder data/: nomor motif di HP bisa berbeda dengan di laptop.',
+    '1. Simpan ZIP ini di folder Downloads laptop (tidak perlu diekstrak).',
+    '2. Di folder proyek, jalankan:  python masukkan_zip_pencatat.py --coba   (lihat dulu apa yang berubah)',
+    '3. Kalau sudah benar, jalankan: python masukkan_zip_pencatat.py',
+    '',
+    'Isi laporan_foto.csv:',
+    '   sumber   : kamera = sudut terukur sensor; galeri = foto dari galeri/kiriman, sudut TIDAK terukur (lihat kolom koreksi).',
+    '   pemotret : peneliti / perajin / lainnya.',
     '',
     'PENTING: jangan buka lalu Save entri_motif.csv di Excel kalau tidak perlu',
     '(Excel bisa menghapus angka 0 di depan nomor HP).',
